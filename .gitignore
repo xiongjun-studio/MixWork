@@ -1,0 +1,26 @@
+.data/
+node_modules/
+.DS_Store
+*.log
+
+/src-tauri/target/
+/src-tauri/gen/
+/output/desktop/
+/output/desktop-v*/
+
+# Local workspaces, backups and runtime state
+MixWork-Data/
+MixWork-Data-*/
+MixWork-Backup-*/
+MixWork-Restored-*/
+.mixwork-copy-*/
+*.sqlite
+*.sqlite-*
+desktop-ipc-*.json
+desktop-start-error.txt
+mixwork-location.json
+mixwork-location.lock
+mixwork-storage.json
+.env
+.env.*
+!.env.example

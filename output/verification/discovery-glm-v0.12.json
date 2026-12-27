@@ -1,0 +1,64 @@
+{
+  "version": "0.12.0",
+  "provider": "Claude Code 2.1.346",
+  "models": [
+    "glm-5.4"
+  ],
+  "source": "synthetic",
+  "sample": "交接编号：A17\n接收人：林岚\n接收人：赵明\n- [ ] 补录签收时间\n已通知值班人员\n已通知值班人员",
+  "evidence": 2,
+  "hints": {
+    "absent": 0,
+    "items": [
+      {
+        "kind": "conflict",
+        "lines": [
+          2,
+          3
+        ],
+        "status": "new"
+      },
+      {
+        "kind": "pending",
+        "lines": [
+          4
+        ],
+        "status": "new"
+      },
+      {
+        "kind": "duplicate",
+        "lines": [
+          5,
+          6
+        ],
+        "status": "new"
+      }
+    ],
+    "total": 3
+  },
+  "stages": [
+    {
+      "seq": 7,
+      "step": "plan",
+      "hasHints": true
+    },
+    {
+      "seq": 14,
+      "step": "review",
+      "hasHints": false
+    }
+  ],
+  "issue": "接收人字段同时出现林岚与赵明，签收对象不唯一",
+  "answer": "最影响签收的异常是接收人字段冲突：本批lineSource.rows第2行为“接收人：林岚”，第3行为“接收人：赵明”，与assignment.discovery的conflict线索（source 1，lines 2、3）一致。行号按lineSource.rows原文顺序计算，空行计数，不计input包装的系统标题。签收前必须明确唯一接收人，否则无法判断由谁签收。第4行“- [ ] 补录签收时间”为未勾选项（pending），签收时间缺失，属次要疑点。第5、6行“已通知值班人员”重复，不影响签收。核对时请对照交接单原件确认第2、3行是否确为两个不同接收人，并确认其中是否有误填或应为代签。当前仅有用户输入这一份材料，无外部证据，无法判断哪个接收人正确，也不能据此推断问题已解决。所需证据：原始交接单、签收记录或值班安排。本答复仅指出疑点和所需证据，不涉及人选决定。",
+  "review": {
+    "accept": true,
+    "next": "取得原始交接单、签收记录或值班安排后，核对第2、3行接收人哪一个是实际签收人。",
+    "outcome": "wait",
+    "proof": "最影响签收的异常是接收人字段冲突：本批lineSource.rows第2行为“接收人：林岚”，第3行为“接收人：赵明”，与assignment.discovery的conflict线索（source 1，lines 2、3）一致。行号按lineSource.rows原文顺序计算，空行计数，不计input包装的系统标题。签收前必须明确唯一接收人，否则无法判断由谁签收。第4行“- [ ] 补录签收时间",
+    "reason": "逐行核对 lineSource.rows：第2行“接收人：林岚”、第3行“接收人：赵明”属实，第4行未勾选、第5-6行重复也属实；答复给出可核对行号、疑点和所需证据，未决定人选，未虚构执行或外部证据，回应了目标和 criterion。缺少原始交接单等外部凭证，实际签收对象仍未解决，需等待新材料。",
+    "useful": []
+  },
+  "state": "spent",
+  "used": 1,
+  "budget": 1
+}

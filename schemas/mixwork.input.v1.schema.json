@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MixWork local delivery v1",
+  "type": "object",
+  "required": ["id", "key", "revision", "input"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "key": {"type": "string", "minLength": 1},
+    "revision": {"type": "integer", "minimum": 1, "maximum": 9223372036854775807},
+    "input": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "eventId", "sequence", "operation", "text"],
+      "properties": {
+        "schema": {"const": "mixwork.input/v1"},
+        "eventId": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "maxLength": 128},
+        "sequence": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "operation": {"enum": ["snapshot", "clear"]},
+        "text": {
+          "type": "string",
+          "description": "Runtime additionally limits text to 12000 UTF-16 code units.",
+          "maxLength": 12000,
+          "not": {"pattern": "\\u0000"}
+        }
+      },
+      "if": {"properties": {"operation": {"const": "clear"}}},
+      "then": {"properties": {"text": {"const": ""}}},
+      "else": {"properties": {"text": {"pattern": "\\S"}}}
+    }
+  }
+}

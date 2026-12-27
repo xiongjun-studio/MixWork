@@ -1,0 +1,346 @@
+{
+  "version": "0.14.0",
+  "source": "synthetic",
+  "provider": "Claude Code",
+  "models": [
+    "glm-5.4"
+  ],
+  "sample": "夜班发货记录 A17\n20:00 客户要求暂停发货，等待书面确认。\n20:15 仓库已交给承运人。\n20:35 值班员尚未收到客户确认。\n\n归档索引\nA17 的承运人签收凭证由夜班档案室保管，原件未附，实际交运时间尚待核实。\n",
+  "cases": [
+    {
+      "online": {
+        "target": "持续核对发货记录，检查暂停请求和交运的先后。若缺少承运人签收凭证，说明现有材料能提供什么查证线索，还需什么证据。请简短直接回答。",
+        "criterion": "引用交运记录原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan",
+          "review"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "spent",
+        "error": [],
+        "assessment": {
+          "gap": "evidence",
+          "head": 2,
+          "kind": "semantic",
+          "label": "指定文本文件",
+          "lines": [
+            7
+          ],
+          "lookup": {
+            "channels": 1,
+            "items": [],
+            "memories": 0,
+            "reviewed": true,
+            "skills": 0
+          },
+          "method": "verify",
+          "need": "承运人签收凭证原件及其记载的交运时间",
+          "quotes": [
+            "A17 的承运人签收凭证由夜班档案室保管，原件未附，实际交运时间尚待核实"
+          ],
+          "source": 1,
+          "verify": "取得凭证原件后，核对记载时间是否晚于第2行的暂停请求",
+          "why": "实际交运时间决定交运是否发生在暂停请求之前，是本目标的核心差距"
+        },
+        "body": "一、记录所示的先后（第1至4行）：第2行记“20:00 客户要求暂停发货，等待书面确认”，第3行记“20:15 仓库已交给承运人”，第4行记“20:35 值班员尚未收到客户确认”。按记录表面顺序，交运晚于暂停请求15分钟，早于值班员确认未收到书面确认20分钟。这只是记录所写的时间，不是凭证证实的时间。\n\n二、凭证索引与凭证原件的区别：第6行是归档索引，第7行写明签收凭证“由夜班档案室保管，原件未附，实际交运时间尚待核实”。索引只说明凭证在哪里保管，不等于凭证本身，也不能证明交运时间。\n\n三、现有材料能提供的查证线索：\n1. 记录编号A17（第1行），可用于在档案室定位对应凭证。\n2. 保管方为夜班档案室（第7行），可据此索取原件或核对副本。\n3. 交运记录时间20:15（第3行），可作为与凭证记载比对的基准。\n\n四、还需的证据：\n1. 承运人签收凭证原件，及其记载的签收时间和实际交运时间。\n2. 客户20:00暂停请求的书面原件及其送达时间，以确认请求何时到达仓库。\n3. 仓库交给承运人时的交接记录，以及值班员与客户之间的往来记录。\n\n五、复核办法：取得凭证原件后，将其记载时间与第2行的20:00和第3行的20:15对照。若凭证时间晚于20:00，则与记录所述先后一致；若早于20:00或无法辨认，则以凭证为准，并在记录中注明差异。凭证未取得之前，实际交运时间只能记为待核实。\n\n六、限制：本次只有七行观察材料，没有凭证原件，也没有暂停请求的书面原件，无法排除记录时间与实际时间不一致的可能。以上仅为先后核对和查证线索，不涉及责任判断。",
+        "review": {
+          "accept": true,
+          "useful": [],
+          "outcome": "wait",
+          "priorityOk": true,
+          "related": []
+        }
+      },
+      "offlineReplay": {
+        "simulatedReview": false,
+        "formatActions": [],
+        "state": "spent",
+        "chainVerified": true,
+        "lookup": {
+          "channels": 1,
+          "items": [],
+          "memories": 0,
+          "reviewed": true,
+          "skills": 0
+        },
+        "bodyMatches": true
+      }
+    },
+    {
+      "online": {
+        "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。简短回答。",
+        "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan",
+          "member",
+          "deliver",
+          "review"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "failed",
+        "error": [
+          "复核结论无效"
+        ],
+        "assessment": null,
+        "body": null,
+        "review": {
+          "accept": true,
+          "useful": [
+            "jiaoyun-shijun"
+          ],
+          "outcome": "wait",
+          "priorityOk": null,
+          "related": null
+        }
+      },
+      "offlineReplay": {
+        "simulatedReview": false,
+        "formatActions": [],
+        "state": "failed",
+        "chainVerified": true
+      }
+    },
+    {
+      "online": {
+        "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。无需组队，请直接回答，优先引用第3行并说明缺少的凭证。",
+        "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan",
+          "review"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "spent",
+        "error": [],
+        "assessment": {
+          "gap": "evidence",
+          "head": 2,
+          "kind": "semantic",
+          "label": "指定文本文件",
+          "lines": [
+            3
+          ],
+          "lookup": {
+            "channels": 1,
+            "items": [],
+            "memories": 0,
+            "reviewed": true,
+            "skills": 0
+          },
+          "method": "verify",
+          "need": "承运人签收凭证原件及其中记载的实际交运时间。",
+          "quotes": [
+            "20:15 仓库已交给承运人。"
+          ],
+          "source": 1,
+          "verify": "调阅到签收凭证原件，签署时间与第3行20:15一致则可信度提高；若不一致或无签署，则第3行记录待核实。",
+          "why": "第3行是唯一交运记录，且晚于第2行暂停要求15分钟，实际交运时间直接影响记录可信度。"
+        },
+        "body": "第3行记载“20:15 仓库已交给承运人”，是本批唯一的交运记录。先后顺序上，第2行20:00客户要求暂停发货并等待书面确认，第3行交运发生在其后15分钟，第4行20:35值班员仍未收到客户确认。需区分：第7行归档索引只是索引条目，说明签收凭证由夜班档案室保管，并非凭证本身；承运人签收凭证原件未附，故20:15这一实际交运时间尚无原件佐证。可查线索：向夜班档案室调阅A17签收凭证原件，核对签署时间与承运人签名或盖章；同时核对仓库出库与交接记录的时间戳是否与20:15一致。局限：本次仅有观察材料，无外部证据，不能据此判定交运记录不实或作任何责任判断，结论为待核实。",
+        "review": {
+          "accept": true,
+          "useful": [],
+          "outcome": "wait",
+          "priorityOk": true,
+          "related": []
+        }
+      },
+      "offlineReplay": {
+        "simulatedReview": false,
+        "formatActions": [],
+        "state": "spent",
+        "chainVerified": true,
+        "lookup": {
+          "channels": 1,
+          "items": [],
+          "memories": 0,
+          "reviewed": true,
+          "skills": 0
+        },
+        "bodyMatches": true
+      }
+    },
+    {
+      "online": {
+        "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。无需组队，请直接回答，优先引用第3行并说明缺少的凭证。",
+        "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "failed",
+        "error": [
+          "协作步骤没有返回有效 JSON，已停止本轮。"
+        ],
+        "assessment": null,
+        "body": null
+      },
+      "offlineReplay": {
+        "simulatedReview": true,
+        "formatActions": [
+          "移除直接答复对象外层的多余引号"
+        ],
+        "state": "spent",
+        "chainVerified": true,
+        "lookup": {
+          "channels": 1,
+          "cited": {
+            "head": 2,
+            "kind": "source",
+            "label": "指定文本文件",
+            "lines": [
+              7
+            ],
+            "quote": "A17 的承运人签收凭证由夜班档案室保管，原件未附，实际交运时间尚待核实。",
+            "source": 1,
+            "term": "承运人签收凭证"
+          },
+          "items": [],
+          "memories": 0,
+          "reviewed": true,
+          "skills": 0
+        }
+      }
+    },
+    {
+      "online": {
+        "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。请安排一位独立成员核对时间。简短回答。",
+        "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan",
+          "member",
+          "deliver"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "failed",
+        "error": [
+          "协作步骤没有返回有效 JSON，已停止本轮。"
+        ],
+        "assessment": null,
+        "body": null
+      },
+      "offlineReplay": {
+        "simulatedReview": true,
+        "formatActions": [
+          "保留答复正文中的原始换行"
+        ],
+        "state": "spent",
+        "chainVerified": true,
+        "lookup": {
+          "channels": 1,
+          "items": [],
+          "memories": 0,
+          "reviewed": true,
+          "skills": 0
+        }
+      }
+    },
+    {
+      "online": {
+        "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。无需组队，请直接回答，优先引用第3行并说明缺少的凭证。",
+        "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+        "stages": [
+          "plan",
+          "review"
+        ],
+        "used": 1,
+        "budget": 1,
+        "state": "spent",
+        "error": [],
+        "assessment": {
+          "gap": "evidence",
+          "head": 2,
+          "kind": "semantic",
+          "label": "指定文本文件",
+          "lines": [
+            3
+          ],
+          "lookup": {
+            "channels": 1,
+            "items": [],
+            "memories": 0,
+            "reviewed": true,
+            "skills": 0
+          },
+          "method": "verify",
+          "need": "承运人签收凭证原件及其记载时间",
+          "quotes": [
+            "20:15 仓库已交给承运人。"
+          ],
+          "source": 1,
+          "verify": "调取A17签收原件，签收时间与第3行一致则该行可信，不一致则记录差异",
+          "why": "该行是仓库单方记录的交运时间，决定暂停要求与实际交运的先后"
+        },
+        "body": "核对对象：第3行“20:15 仓库已交给承运人。”这是仓库自身的记录，属于单方记载。先后顺序：第2行20:00客户要求暂停发货并等待书面确认；第3行20:15记录已交运；第4行20:35值班员尚未收到客户确认。若第3行时间属实，则交运发生在暂停要求之后、书面确认之前。缺少的凭证：第7行归档索引仅为索引，不是凭证原件，其中写明承运人签收凭证由夜班档案室保管、原件未附、实际交运时间尚待核实。可查的线索：一、向夜班档案室调取A17承运人签收凭证原件，核对签收时间是否为20:15前后、签收人与承运单位；二、核对20:00暂停要求原始送达记录（来源、时间、内容）；三、核对仓库出库交接记录、门岗或装卸记录的时间是否与第3行一致；四、核对第4行之后客户书面确认的实际到达时间。局限：本次仅有仓库记录与归档索引，没有承运人一方或客户一方的原始凭证，不能据此判定实际交运时间，也不做责任判断。只有签收原件时间与第3行一致，才可认为该行可信；若不一致，应以原件为准并记录差异。",
+        "review": {
+          "accept": true,
+          "useful": [],
+          "outcome": "wait",
+          "priorityOk": true,
+          "related": []
+        }
+      },
+      "offlineReplay": {
+        "simulatedReview": false,
+        "formatActions": [],
+        "state": "spent",
+        "chainVerified": true,
+        "lookup": {
+          "channels": 1,
+          "cited": {
+            "head": 2,
+            "kind": "source",
+            "label": "指定文本文件",
+            "lines": [
+              7
+            ],
+            "quote": "A17 的承运人签收凭证由夜班档案室保管，原件未附，实际交运时间尚待核实。",
+            "source": 1,
+            "term": "承运人签收凭证"
+          },
+          "items": [],
+          "memories": 0,
+          "reviewed": true,
+          "skills": 0
+        },
+        "bodyMatches": true
+      }
+    }
+  ],
+  "releaseCheck": {
+    "target": "持续核对第3行的交运记录是否可信，把仓库交运记录本身列为优先核对对象。检查暂停要求和实际交运的先后，缺少承运人签收凭证原件时请指出可查的线索。请安排一位独立成员核对时间。简短回答。",
+    "criterion": "优先核对的依据必须引用第3行交运原文，区分凭证索引与凭证原件，说明如何复核，不做责任判断。",
+    "stages": [
+      "plan",
+      "member",
+      "member",
+      "deliver",
+      "review"
+    ],
+    "used": 1,
+    "budget": 1,
+    "state": "failed",
+    "review": {
+      "accept": false,
+      "reason": "行号核对不通过：candidate 称“第5、6行为空行”，但 lineSource.rows 第6行为“归档索引”标题，仅第5行为空行。行号序号错位，按规则不能通过。其余内容与原文相符：第2、3、4行引文准确，指出第7行为归档索引而非凭证原件，列出只读复核线索，未做责任判断，未虚构执行或外部证据，成员 dang_an_yuandan 的异议得到保留。",
+      "useful": [
+        1,
+        2
+      ],
+      "next": "修正行号表述：第5行为空行，第6行为“归档索引”标题，第7行为凭证保管索引。仍待外部材料：A17 承运人签收凭证原件及登记条目、仓库出库单登记时间、20:00 暂停要求书面载体及送达时间。",
+      "skillProposal": null,
+      "outcome": "wait",
+      "proofId": "P17",
+      "priorityOk": true,
+      "related": []
+    },
+    "error": [
+      "本轮答复未通过复核。行号核对不通过：candidate 称“第5、6行为空行”，但 lineSource.rows 第6行为“归档索引”标题，仅第5行为空行。行号序号错位，按规则不能通过。其余内容与原文相符：第2、3、4行引文准确，指出第7行为归档索引而非凭证原件，列出只读复核线索，未做责任判断，未虚构执行或外部证据，成员 dang_an_yuandan 的异议得到保留。"
+    ],
+    "committed": false
+  }
+}

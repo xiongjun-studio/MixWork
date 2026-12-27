@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MixWork · 架构与工作流程</title>
+<style>
+*{box-sizing:border-box}
+body{background:#f5f7f5;color:#183d34;font:15px/1.7 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;margin:0}
+main{width:min(1180px,93%);margin:0 auto;padding:30px 0 50px}
+header,.title,nav,.bar,.head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding-bottom:17px;border-bottom:1px solid #d4e0d9;font-size:13px;color:#5c756c}
+header strong{color:#126554;display:flex;gap:10px;align-items:center;font-size:20px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,3.3vw,40px);line-height:1.3;letter-spacing:-.03em;margin:26px 0 10px}
+p{color:#50675e}
+nav{margin:23px 0 15px;justify-content:flex-start;flex-wrap:wrap;gap:7px}
+button{cursor:pointer;font:inherit;color:inherit;border:1px solid #dae4dd;border-radius:10px;padding:7px 17px;background:white}
+button[aria-pressed=true]{color:white;background:#096953;border-color:#096953}
+button:hover{border-color:#12836a}
+button:focus-visible{outline:3px solid #db9945;outline-offset:2px}
+.panel{overflow:hidden;border:1px solid #dce6e0;background:white;border-radius:19px;box-shadow:0 4px 22px #334c3b06}
+.bar{padding:15px 24px;background:#e9f4ee}
+.bar b{font-size:16px}.bar small{color:#286852}
+.diagram{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:27px;padding:29px 25px 15px}
+.stage{position:relative;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:15px;min-height:136px;background:#fbfcfb;border-radius:13px}
+.stage:not(:last-child):after{content:'→';font-size:20px;color:#739487;position:absolute;left:calc(100% + 4px);top:calc(50% - 16px)}
+.stage span{font:600 12px ui-monospace,monospace;letter-spacing:.08em;color:#478475}
+.stage b{font-size:18px;margin:4px 0}.stage small{font-size:13px;color:#557267;line-height:1.6}
+.stage[aria-pressed=true]{background:#126b58}.stage[aria-pressed=true] span,.stage[aria-pressed=true] small{color:#cbede2}
+.stage.dim{border-style:dashed;background:#f7f8f7}.stage.dim:not([aria-pressed=true]){color:#74817c}.stage.dim[aria-pressed=true]{background:#5e766f}
+.loop{text-align:center;color:#417463;font-size:13px;margin:0 2% 20px}
+.loop:before,.loop:after{display:inline-block;content:'';width:18%;border-top:1px solid #c9ded2;vertical-align:middle;margin:0 13px}
+.detail{background:#fbfcfb;display:grid;grid-template-columns:1.24fr 1fr;gap:32px;padding:21px 26px;border-top:1px solid #e4ebe6}
+h2{font-size:19px}h3{font-size:16px}
+.detail p{margin-top:6px;line-height:1.85}
+.aside{border-left:3px solid #d99d68;padding-left:17px}
+.aside b{color:#875022}.aside p{font-size:14px}
+.base{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-top:16px}
+.base article{background:#fff;padding:17px 20px;border:1px solid #dce6e0;border-radius:15px}
+.base p{font-size:14px;margin-top:5px}
+.foot{margin-top:20px;font-size:13px;color:#586d64}
+a{color:#146953} .foot a{margin-right:20px}
+@media(max-width:850px){.diagram{gap:16px;padding:17px}.stage{padding:10px}.stage b{font-size:15px}.stage:not(:last-child):after{font-size:14px;left:100%}.base{gap:8px}.base article{padding:12px}}
+@media(max-width:680px){main{padding-top:14px}header{font-size:11px}header strong{font-size:16px}.bar{padding:12px 15px;display:block}.bar small{display:block;margin-top:4px}.diagram{display:flex;flex-direction:column;gap:13px;padding:15px}.stage{display:grid;grid-template-columns:25px 82px 1fr;min-height:0;align-items:center;padding:9px}.stage:not(:last-child):after{content:'↓';top:calc(100% - 6px);left:18px}.stage b{font-size:14px}.detail,.base{grid-template-columns:1fr;gap:13px}.detail{padding:15px}.loop:before,.loop:after{display:none}nav{display:grid;grid-template-columns:1fr 1fr}nav button{padding:6px}.base article{padding:15px}}
+</style></head>
+<body><main>
+<header><strong><svg width="27" height="27" viewBox="0 0 30 30" aria-hidden="true"><path d="M4 26V6l11 13L26 6v20" fill="none" stroke="#0e7866" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="15" cy="7" r="3" fill="#e68c59"/></svg>MixWork</strong><span>Rust 桌面版　/　0.14.0　/　架构导览</span></header>
+<h1>长期目标如何在没有常驻 Agent 时继续工作？</h1>
+<p>目标、证据和授权留在本地。Rust 服务检查变化，按需召集成员，完成后释放本轮执行环境。</p>
+<nav aria-label="切换流程示例" id="cases"></nav>
+<section class="panel" aria-label="运行路径">
+<div class="bar"><b id="example"></b><small>选择步骤查看细节　·　虚线表示跳过</small></div>
+<div class="diagram" id="steps"></div>
+<div class="loop" id="loop"></div>
+<div class="detail" aria-live="polite"><div><h2 id="focus"></h2><p id="explain"></p></div><div class="aside"><b id="guard"></b><p id="effect"></p></div></div>
+</section>
+<div class="base">
+<article><h3>持续运行　·　Rust 服务</h3><p>目标调度、两条执行线程和可靠性检查各自工作。关闭窗口后，已启用的目标或值守可继续。关机期间不会运行。</p></article>
+<article><h3>留下依据　·　SQLite</h3><p>原始事件可追溯。记忆决定哪些依据还能复用，成果库管理交付版本。旧记录可查，未必能再次提供给模型。</p></article>
+<article><h3>人保留决定权</h3><p>人设置目标、信息范围、服务、期限和轮次。系统在授权内执行只读分析，遇到价值冲突、权限变更或新事实采纳时交由人处理。</p></article>
+</div>
+<p class="foot">这是六组离线流程示例，不连接实际工作区，也不会触发模型调用。<br>
+<a href="Architecture.md">架构说明</a><a href="Channels.md">渠道协议</a><a href="../../output/preview/lookup.png">查找已有材料</a><a href="../../output/preview/goal-reader.png">原文核对</a><a href="../../output/preview/priority.png">优先核对</a><a href="../../output/preview/discovery.png">线索界面</a><a href="../../output/preview/channels.png">渠道界面</a><a href="../../output/preview/memory-change.png">新旧依据对照</a></p>
+</main>
+<script>
+const flows=[
+['普通提问','“为什么已经签收，仍然有人催办？”','单次答复后结束，后续由你继续',0,[
+['提交问题','对话入口','用户选择本地演示或已配置的 CLI，提交问题。普通对话默认只处理这一轮。','不会创建长期任务','点击首页的「持续跟进」可带入草稿。确认目标、来源、期限和轮次后才会启动。'],
+['校验并排队','请求编号去重','同一请求重试会返回原事项。输入与队列一同提交到 SQLite，执行线程领取工作。','避免重复提交','同一请求编号不能被用来提交另一份内容。'],
+['装配上下文','近期记录和有效依据','默认读取可用的首条及最近十条历史。开启记忆管理后，还要检查生效范围、期限、冲突与上下文边界。','旧答案不能证明新事实','失败和取消的输入继续留档，但不进入下一轮历史。'],
+['生成答复','本地演示或主服务','普通分析通过所选 CLI 完成。若开启自主协作，才会进入协调、成员核查与复核链路。','本地演示使用固定逻辑','实际模型需要本机已安装和配置的 CLI。'],
+['保存结果','答复、成果与记录','运行层检查当前任务和依据是否仍有效，再把可展示答复与成果版本一起提交。','没有自动外发','此处的交付指本机文本和结构化成果，不会向群聊发送消息。']]],
+['长期跟进','持续核对夜班交接单，识别漏签或重复提醒。','↶ 回到等待，直到下一次观察、补充或到期',1,[
+['接收材料','文件、统计、本机投递','用户指定文件可定期读取，本机统计不读取普通对话正文。外部工具可通过本机接收渠道提交完整快照。','来源与输入分离','渠道有独立身份和版本。某次输入有自己的事件编号、序号和内容。'],
+['判断是否唤醒','授权、去重、轮次','Rust 服务读取 SQLite 中的到期时间、剩余轮次与下一次检查时间。材料变化或出现可执行的后续任务时才排队。','无人值守也有上限','没有新证据或任务时不启动模型。目标预算按轮计算，每轮协作最多六次 CLI 调用。'],
+['临时组队','按问题选择 0 至 3 人','协调调用决定直接答复或分配核查问题。成员各自只读获准的一类材料，方法由 Skill 描述。','MCP 与 Skill 分工','当前提供进程内只读工具。经验影响成员与方法选择，但不会自动扩大权限。'],
+['形成结论','提名负责人、独立复核','满足投票条件的成员参与提名。必要时另找补位者提供反证，负责人汇总，本轮复核检查结论和原文。','有争议才升级','跨服务复核必须事先授权。需要价值判断时目标等待人工裁决。'],
+['安排下一步','等待、推进或完成','复核可建议继续、等待或结束。运行层校验依据，保存进度与成员经验，再决定下一次唤醒。','Agent 可以全部退出','任务状态由运行层维护。下一次按需重建，成员身份与贡献通过历史记录恢复。']]],
+['发现线索','夜班交接单 A17 写了两位接收人，时间仍待补录，另有一行重复通知。','↶ 下一份有效快照到达后，重新比对同一渠道',1,[
+['读取快照','单个渠道、同一版本','工作台只比较当前渠道的两份有效快照，并为每条线索保留原文行号。首次接入时，以当前材料为起点。','更新有边界','切换版本、清空、暂停或读取失败都会断开与旧快照的比较。'],
+['发现线索','3 条候选','同段的接收人出现不同值，另有一个未勾选的待办和一段重复文字。点击目标顶部的「发现线索」可逐条查看原始记录。','本机规则完成','识别线索不消耗模型调用，也不把这些候选自动保存为长期事实。'],
+['选择议题','结合目标判断影响','正常分析启动时，协调步骤会收到候选类型、状态、来源顺序和行号。若目标是减少漏签，可以先核实 A17 的接收人。','允许忽略无关项','候选不能修改调度规则、触发额外轮次或改变授权。'],
+['核对材料','回到原始证据','负责人按当前材料给出分析，复核者独立检查。两种姓名同时出现，可能是改派，也可能是重复录入。','人决定实际取舍','需结合签收记录确认接收人。模型不会代替用户改写交接单或确认事实。'],
+['重新比较','持续 1 条，未再出现 2 条','下一份材料保留同一项待办，姓名已统一，重复行已删除。系统显示待办持续出现，另两条旧线索未再出现。','仍需核验业务结果','删除记录无法证明改派成功，也不能证明重复通知已经停止。']]],
+['优先核对','客户要求暂停发货，仓库随后交运。值班员记录尚未收到客户确认。','↶ 下轮对照同一渠道的新快照，业务结果仍需独立凭证',1,[
+['读懂时序','无需命中固定规则','这份发货记录既没有重复整行，也没有未勾选项或字段冲突。协调模型仍可在已有分析轮次里发现履约风险。','真实模型参与','本地演示只选择已有的规则线索。启用真实 CLI 时才具备额外的语义分析。'],
+['选择疑点','暂停要求和交运时间','本轮优先查验暂停指令是否在交运前送达仓库。值班员未收到确认，无法证明仓库收到了暂停指令。','原文可追溯','模型引用“20:15 仓库已交给承运人。”本机定位到原始快照第 3 行，有多处匹配时舍弃此建议。'],
+['查找缺口线索','凭证或读取能力','需要承运人签收凭证。先查本轮渠道和可用记忆，找到 A17 的归档索引。索引能指明原件在哪，无法证明交运时间。','授权不变','提出需求不会打开新的数据来源，也不会安装工具、发送消息或增加预算。'],
+['独立复核','依据、影响、验收','复核者筛掉同名不同对象的匹配。可点开原文对应行，展开当轮规则，补充材料。若缺少读取能力，可以在这里管理渠道。','人保留决定权','证据不足时列明要补的材料。需要取舍的业务决定继续交给人。'],
+['检查变化','只比较相邻快照','下一轮可查看原文是否仍然出现。可从本轮跳回上次协作或查看当前快照。','记录变化与实际改善','原文可能只是被改写。验证履约仍需要可核对的送达和交接记录。']]],
+['证据变化','接收人从林岚改为赵明，交接地点仍为北门。','↶ 人确认新依据后，后续分析按新版本继续',1,[
+['发现变化','原始快照更新','对话按增量检查同名字段，文件或本机投递按完整快照处理。只有经确认跟踪的字段进入长期维护。','留存来源','由用户明确跟踪的渠道字段保持来源关联。其他渠道的同名字段不能替它续期。'],
+['暂停旧值','保留未变化的地点','在调用前排除已失效的姓名。地点仍有效，其核验时间也不会因为再次出现而改变。','不让旧值绕道返回','对可能转述旧值的历史、移交和经验采取保守隔离。原文仍可查。'],
+['展示差异','新旧值与原文入口','在原对话中进入记忆与依据，查看两次记录。当前输入仍可作为本轮材料，尚未确认为长期事实。','可以暂缓处理','没有人确认时，不能用提取次数或模型投票自动覆盖旧事实。'],
+['人工核对','确认采用或停用','核对期间若来源再次变化，旧弹窗不能提交过时选择。采纳新值时旧记录标记为被取代。','时间从来源起算','事实有期限，规则由人决定。单纯引用不会延长事实寿命。'],
+['继续工作','新版本与审计链','回到原事项使用有效依据。若依据在模型执行期间失效，迟到的答复不能提交为正常成果。','保留当时发生的事','历史成果仍反映当时可获得的材料，系统不会自动改写旧文档。']]],
+['渠道故障','观察文件暂时不可读，另一个接收渠道已送来回执。','↶ 等待来源恢复，或由人调整渠道范围',1,[
+['保留快照','投递回执可追溯','本机收到快照后校验目标、渠道、版本、序号和事件编号。已接收的数据独立留档。','接收成功与分析完成分开','收到回执说明输入已提交，不能证明目标已经完成。'],
+['检查完整性','发现文件读取失败','启用的观察来源如读取失败，系统记录原因并推迟本轮分析。其他渠道已到达的数据仍保留。','防止拿半份材料下结论','本轮不会回填失败来源的旧快照，也不会因此消耗分析轮次。'],
+['模型分析','本轮不调用','缺少必要观察时，不向主服务或复核方发出本轮模型请求。','运行层处理故障','无需创建一个专门的常驻 Agent 来等待文件恢复。',true],
+['生成成果','不创建新版本','未进行分析就没有新的成功交付，既有成果继续留档。','不会误报完成','渠道页展示异常，目标详情可查看最近状态。',true],
+['恢复或调整','按期重查，或暂停来源','文件恢复后按内容变化、重复任务与剩余额度重新判断。也可暂停或移除该渠道。','撤回即时生效','在运行中暂停或移除渠道会取消本轮并暂停目标。已发送给服务的材料无法收回。']]]
+]
+const el=id=>document.getElementById(id)
+function openStep(n,j){
+ const s=flows[n][4][j]
+ for(const [i,b] of [...el('steps').children].entries())b.setAttribute('aria-pressed',i===j)
+ for(const [k,v] of Object.entries({focus:s[0],explain:s[2],guard:s[3],effect:s[4]}))el(k).textContent=v
+}
+function show(n){
+ const f=flows[n]
+ for(const [i,b] of [...el('cases').children].entries())b.setAttribute('aria-pressed',i===n)
+ el('example').textContent=f[1];el('loop').textContent=f[2]
+ el('steps').replaceChildren()
+ f[4].forEach((s,j)=>{
+ const b=document.createElement('button')
+ b.className='stage'+(s[5]?' dim':'')
+ b.innerHTML='<span>0'+(j+1)+'</span><b>'+s[0]+'</b><small>'+s[1]+'</small>'
+ b.onclick=()=>openStep(n,j);el('steps').append(b)
+ })
+ openStep(n,f[3])
+}
+flows.forEach((f,i)=>{const b=document.createElement('button');b.textContent=f[0];b.onclick=()=>show(i);el('cases').append(b)})
+show(1)
+</script></body></html>

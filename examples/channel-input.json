@@ -1,0 +1,12 @@
+{
+  "id": "replace-with-goal-id",
+  "key": "replace-with-inbox-key",
+  "revision": 1,
+  "input": {
+    "schema": "mixwork.input/v1",
+    "eventId": "night.A17.1",
+    "sequence": 1,
+    "operation": "snapshot",
+    "text": "交接编号：A17\n接收人：林岚\n交接地点：北门"
+  }
+}

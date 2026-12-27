@@ -1,0 +1,117 @@
+{
+  "version": "0.15.0",
+  "provider": "Claude Code",
+  "input": "夜班发货记录 A17\n20:00 客户要求暂停发货，等待书面确认。\n20:15 仓库已交给承运人。\n20:35 值班员尚未收到客户确认。\n\n归档索引\nA17 的承运人签收凭证由夜班档案室保管，原件未附，实际交运时间尚待核实。\n",
+  "target": "持续核对交运时间和归档索引。",
+  "criterion": "标明唯一空行和归档索引标题的行号，区分记录和凭证原件。",
+  "syntheticPlan": {
+    "reason": "从交运记录直接核对",
+    "members": [],
+    "issue": "检查交运时间与归档索引",
+    "criterion": "标明唯一空行和归档索引标题的行号，区分记录和凭证原件。",
+    "answer": {
+      "title": "核对交运记录",
+      "summary": "原件未附，仍待核实",
+      "body": "第3行记录20:15仓库已交给承运人。第5、6行都是空行。第7行列出承运人签收凭证的保管地点，但原件未附，实际交运时间仍待核实。",
+      "question": "",
+      "options": []
+    }
+  },
+  "liveCalls": [
+    {
+      "stage": "review",
+      "models": [
+        "glm-5.4"
+      ]
+    },
+    {
+      "stage": "revise",
+      "models": [
+        "glm-5.4"
+      ]
+    },
+    {
+      "stage": "review",
+      "models": [
+        "glm-5.4"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "stage": "review",
+      "reply": {
+        "accept": false,
+        "reason": "lineSource 第5行为唯一空行，第6行为归档索引标题，第7行为索引条目。candidate 称第5、6行都是空行，行号错位，且未标出归档索引标题所在的第6行，不满足本轮 criterion。第3行和第7行的内容复述及原件未附、交运时间待核实的表述与原文一致。",
+        "useful": [],
+        "next": "修正后需写明唯一空行为第5行、归档索引标题为第6行；承运人签收凭证原件仍需新材料才能核实实际交运时间",
+        "skillProposal": null,
+        "outcome": "wait",
+        "proofId": "P1",
+        "repairKind": "citation"
+      }
+    },
+    {
+      "stage": "revise",
+      "reply": {
+        "title": "核对交运记录",
+        "summary": "唯一空行为第5行，归档索引标题在第6行，凭证原件未附",
+        "body": "第5行是本批原文中唯一的空行，与 blankLines 统计一致。第6行是归档索引标题“归档索引”，第7行是索引条目，说明 A17 的承运人签收凭证由夜班档案室保管。记录部分为第1至4行：第3行记录20:15仓库已交给承运人。需区分的是，第3行仅为记录，承运人签收凭证的原件未随本批材料附上，第7行只是其保管地点的索引说明。因此实际交运时间仍待核实，现有材料不足以确认。要核实需在只读协作中查阅夜班档案室保管的签收凭证原件，或由有权成员提供该凭证；在此之前不应把20:15视为已确认的交运时间。",
+        "question": "",
+        "options": []
+      }
+    },
+    {
+      "stage": "review",
+      "reply": {
+        "accept": true,
+        "reason": "candidate 准确回应了本轮 criterion：第5行确为 lineSource.rows 中唯一的空行，与 blankLines 一致；第6行为归档索引标题，第7行为索引条目，逐行核对无误。答复正确区分了第3行的交运记录与未随附的承运人签收凭证原件，未将20:15视为已确认交运时间，未虚构执行或外部证据，未越过只读范围决定业务处理，也未要求用户裁决事实取值。实际交运时间仍待凭证原件核实，属证据缺口而非核对错误。",
+        "useful": [],
+        "next": "待承运人签收凭证原件（夜班档案室保管）或有权成员提供凭证后，再核对实际交运时间是否为记录中的20:15。",
+        "skillProposal": null,
+        "outcome": "wait",
+        "proofId": "P1"
+      }
+    }
+  ],
+  "state": "spent",
+  "rounds": 1,
+  "error": "",
+  "repair": [
+    {
+      "afterStep": 2,
+      "extraCalls": 2,
+      "kind": "citation",
+      "reason": "lineSource 第5行为唯一空行，第6行为归档索引标题，第7行为索引条目。candidate 称第5、6行都是空行，行号错位，且未标出归档索引标题所在的第6行，不满足本轮 criterion。第3行和第7行的内容复述及原件未附、交运时间待核实的表述与原文一致。"
+    }
+  ],
+  "verified": true,
+  "offlineReplay": {
+    "state": "spent",
+    "calls": 4,
+    "sameBody": true,
+    "sameRepair": true,
+    "verified": true
+  },
+  "priorAttempt": {
+    "liveCalls": [
+      {
+        "stage": "review",
+        "models": [
+          "glm-5.4"
+        ]
+      }
+    ],
+    "state": "failed",
+    "reply": {
+      "accept": false,
+      "reason": "行号错位：第6行是归档索引标题，不是空行；本批唯一空行是第5行。candidate 把第6行说成空行，未标出归档索引标题的行号，不满足本轮 criterion。",
+      "useful": [],
+      "next": "需修正行号陈述：第5行为唯一空行，第6行为归档索引标题，第7行为索引条目。",
+      "skillProposal": null,
+      "outcome": "wait",
+      "proofId": "P1",
+      "repair": "第5行是唯一空行。第6行是归档索引标题。第3行记录20:15仓库已交给承运人。第7行是归档索引条目，列出承运人签收凭证的保管地点，但凭证原件未附，实际交运时间仍待核实。"
+    }
+  }
+}

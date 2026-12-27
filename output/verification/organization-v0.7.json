@@ -1,0 +1,194 @@
+[
+  {
+    "case": "claude",
+    "journalEvents": 36,
+    "lastHash": "2976555d95837cc501ba9ef19849bd525afdc3e846755cb4e99d06666d18bf3f",
+    "chainChecked": true,
+    "steps": [
+      {
+        "seq": 5,
+        "step": "plan",
+        "name": "分析目标与证据缺口",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 2641
+      },
+      {
+        "seq": 12,
+        "step": "member",
+        "name": "verify-sign · 独立核对",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 7321
+      },
+      {
+        "seq": 18,
+        "step": "member",
+        "name": "challenge-case · 独立核对",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 15347
+      },
+      {
+        "seq": 24,
+        "step": "deliver",
+        "name": "verify-sign · 汇总并答复",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 30652
+      },
+      {
+        "seq": 30,
+        "step": "review",
+        "name": "独立复核答复和成员贡献",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 3762
+      }
+    ],
+    "organization": {
+      "activated": false,
+      "authorized": null,
+      "changes": [
+        {
+          "from": "new",
+          "key": "verify-sign",
+          "reassigned": false,
+          "to": "trial"
+        },
+        {
+          "from": "new",
+          "key": "challenge-case",
+          "reassigned": false,
+          "to": "trial"
+        }
+      ],
+      "cross": false,
+      "initial": 2,
+      "reserve": null,
+      "reviewer": "claude",
+      "signals": [
+        "成员提出了需要核实的异议"
+      ]
+    },
+    "nominations": [
+      {
+        "member": "verify-sign",
+        "nomination": "verify-sign"
+      },
+      {
+        "member": "challenge-case",
+        "nomination": "verify-sign"
+      }
+    ],
+    "voters": [
+      "verify-sign",
+      "challenge-case"
+    ],
+    "owner": "verify-sign",
+    "reviewAccepted": true
+  },
+  {
+    "case": "scripted+claude",
+    "journalEvents": 43,
+    "lastHash": "3e3feca1c07f863e6d28368057b1e9edcf90161c635470c674292b46f218bf78",
+    "chainChecked": true,
+    "steps": [
+      {
+        "seq": 5,
+        "step": "plan",
+        "name": "分析目标与证据缺口",
+        "provider": "scripted",
+        "elapsedMs": 23
+      },
+      {
+        "seq": 12,
+        "step": "member",
+        "name": "签收核对 · 独立核对",
+        "provider": "scripted",
+        "elapsedMs": 22
+      },
+      {
+        "seq": 18,
+        "step": "member",
+        "name": "改派核对 · 独立核对",
+        "provider": "scripted",
+        "elapsedMs": 20
+      },
+      {
+        "seq": 25,
+        "step": "member",
+        "name": "反例核对 · 独立核对",
+        "provider": "scripted",
+        "elapsedMs": 19
+      },
+      {
+        "seq": 31,
+        "step": "deliver",
+        "name": "签收核对 · 汇总并答复",
+        "provider": "scripted",
+        "elapsedMs": 21
+      },
+      {
+        "seq": 37,
+        "step": "review",
+        "name": "交叉复核答复和成员贡献",
+        "provider": "claude",
+        "model": "glm-5.4",
+        "elapsedMs": 9907
+      }
+    ],
+    "organization": {
+      "activated": true,
+      "authorized": "claude",
+      "changes": [
+        {
+          "from": "new",
+          "key": "签收核对",
+          "reassigned": false,
+          "to": "retired"
+        },
+        {
+          "from": "new",
+          "key": "改派核对",
+          "reassigned": false,
+          "to": "trial"
+        },
+        {
+          "from": "new",
+          "key": "反例核对",
+          "reassigned": false,
+          "to": "trial"
+        }
+      ],
+      "cross": true,
+      "initial": 2,
+      "reserve": "反例核对",
+      "reviewer": "claude",
+      "signals": [
+        "成员提出了需要核实的异议",
+        "成员对负责人提名不一致"
+      ]
+    },
+    "nominations": [
+      {
+        "member": "签收核对",
+        "nomination": "签收核对"
+      },
+      {
+        "member": "改派核对",
+        "nomination": "改派核对"
+      },
+      {
+        "member": "反例核对",
+        "nomination": "改派核对"
+      }
+    ],
+    "voters": [
+      "签收核对",
+      "改派核对"
+    ],
+    "owner": "签收核对",
+    "reviewAccepted": true
+  }
+]

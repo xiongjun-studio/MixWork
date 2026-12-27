@@ -1,0 +1,62 @@
+{
+  "syntheticInput": true,
+  "model": "glm-5.4",
+  "provider": "claude",
+  "stages": [
+    "plan",
+    "member",
+    "deliver",
+    "review"
+  ],
+  "ms": [
+    2168,
+    6896,
+    9255,
+    26446
+  ],
+  "files": [
+    {
+      "name": "分析答复.md",
+      "seq": 30,
+      "bytes": 1675,
+      "digest": "72b2ad643433516faa7eae65b04c2aec7c866d25b3fcdcab037e63a2d0c79cf7",
+      "provider": "claude",
+      "version": 1
+    },
+    {
+      "name": "复核报告.md",
+      "seq": 30,
+      "bytes": 1556,
+      "digest": "58c8142df3548850f6ecdc136cbe405af44918d21b0eced8e488c7348d492bd6",
+      "provider": "claude",
+      "version": 1
+    },
+    {
+      "name": "#30 核查引文.json",
+      "seq": 30,
+      "bytes": 115,
+      "digest": "fda32c344255272200dc6bf528d7550e9308e49fa603f31da9e38299d2484e4f",
+      "provider": "claude",
+      "version": 1
+    },
+    {
+      "name": "#30 运行摘要.json",
+      "seq": 30,
+      "bytes": 504,
+      "digest": "af0598c79f102d716c555055f5c0dbeecc802698573e4d8473750beb50958051",
+      "provider": "claude",
+      "version": 1
+    }
+  ],
+  "offlineReimportMatches": true,
+  "search": {
+    "term": "签收",
+    "matches": [
+      "answer",
+      "evidence-30",
+      "process-30",
+      "review"
+    ]
+  },
+  "journalVerified": true
+}

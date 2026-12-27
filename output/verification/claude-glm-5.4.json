@@ -1,0 +1,421 @@
+{
+  "product": "MixWork 0.6.1",
+  "host": "macOS arm64",
+  "provider": "Claude Code 2.1.346",
+  "effort": "low",
+  "sessionModel": "glm-5.4[1m]",
+  "finalTestCliInvocations": 20,
+  "otherMixWorkInvocations": 22,
+  "directProbes": 4,
+  "goalStateAfterCleanup": "done",
+  "verifiedEventCount": 169,
+  "lastEventHash": "2dc3ca53e4e42c66ae4d38dc250c1dd8625172ee77f7a955e943ae8e13a30f8f",
+  "batches": [
+    {
+      "round": 1,
+      "material": [
+        "A17 未签收",
+        "B17 未签收 已撤销",
+        "C17 已签收",
+        "D17 未签收"
+      ],
+      "expected": [
+        1,
+        4
+      ],
+      "memberSelection": [
+        1,
+        4
+      ],
+      "quote": "A17 未签收",
+      "actions": [
+        "created"
+      ],
+      "comparison": [],
+      "review": "wait",
+      "proofId": "P6",
+      "proofInBody": true,
+      "goalState": "active",
+      "rule": {
+        "all": [
+          "未签收"
+        ],
+        "except": [
+          "已撤销"
+        ]
+      },
+      "passed": 0,
+      "teamStatus": [
+        "trial"
+      ],
+      "stages": [
+        {
+          "step": "plan",
+          "receipt": 9,
+          "elapsedMs": 4394,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "member",
+          "receipt": 16,
+          "elapsedMs": 7358,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "deliver",
+          "receipt": 22,
+          "elapsedMs": 9977,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "review",
+          "receipt": 27,
+          "elapsedMs": 5983,
+          "replyModel": "glm-5.4"
+        }
+      ],
+      "teamEvent": 30,
+      "durationMs": 27712
+    },
+    {
+      "round": 2,
+      "material": [
+        "C27 已签收",
+        "A27 未签收",
+        "D27 未签收",
+        "B27 未签收 已撤销"
+      ],
+      "expected": [
+        2,
+        3
+      ],
+      "memberSelection": [
+        2,
+        3
+      ],
+      "quote": "A27 未签收",
+      "actions": [
+        "tested"
+      ],
+      "comparison": [
+        {
+          "actual": [
+            2,
+            3
+          ],
+          "created": 1,
+          "expected": [
+            2,
+            3
+          ],
+          "used": false
+        }
+      ],
+      "review": "wait",
+      "proofId": "P7",
+      "proofInBody": true,
+      "goalState": "active",
+      "rule": {
+        "all": [
+          "未签收"
+        ],
+        "except": [
+          "已撤销"
+        ]
+      },
+      "passed": 1,
+      "teamStatus": [
+        "retained"
+      ],
+      "stages": [
+        {
+          "step": "plan",
+          "receipt": 42,
+          "elapsedMs": 4825,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "member",
+          "receipt": 49,
+          "elapsedMs": 7719,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "deliver",
+          "receipt": 56,
+          "elapsedMs": 11948,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "review",
+          "receipt": 61,
+          "elapsedMs": 11848,
+          "replyModel": "glm-5.4"
+        }
+      ],
+      "teamEvent": 64,
+      "durationMs": 36340
+    },
+    {
+      "round": 3,
+      "material": [
+        "B37 未签收 已撤销",
+        "C37 已签收",
+        "A37 未签收",
+        "D37 未签收"
+      ],
+      "expected": [
+        3,
+        4
+      ],
+      "memberSelection": [
+        3,
+        4
+      ],
+      "quote": "A37 未签收",
+      "actions": [
+        "activated"
+      ],
+      "comparison": [
+        {
+          "actual": [
+            3,
+            4
+          ],
+          "created": 1,
+          "expected": [
+            3,
+            4
+          ],
+          "used": false
+        }
+      ],
+      "review": "wait",
+      "proofId": "P6",
+      "proofInBody": true,
+      "goalState": "active",
+      "rule": {
+        "all": [
+          "未签收"
+        ],
+        "except": [
+          "已撤销"
+        ]
+      },
+      "passed": 2,
+      "teamStatus": [
+        "retained"
+      ],
+      "stages": [
+        {
+          "step": "plan",
+          "receipt": 76,
+          "elapsedMs": 3618,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "member",
+          "receipt": 83,
+          "elapsedMs": 7021,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "deliver",
+          "receipt": 90,
+          "elapsedMs": 13412,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "review",
+          "receipt": 95,
+          "elapsedMs": 5647,
+          "replyModel": "glm-5.4"
+        }
+      ],
+      "teamEvent": 98,
+      "durationMs": 29698
+    },
+    {
+      "round": 4,
+      "material": [
+        "A47 未签收",
+        "D47 未签收",
+        "B47 未签收 已撤销",
+        "C47 已签收"
+      ],
+      "expected": [
+        1,
+        2
+      ],
+      "memberSelection": [
+        1,
+        2
+      ],
+      "quote": "A47 未签收",
+      "actions": [
+        "used"
+      ],
+      "comparison": [
+        {
+          "actual": [
+            1,
+            2
+          ],
+          "created": 1,
+          "expected": [
+            1,
+            2
+          ],
+          "used": true
+        }
+      ],
+      "review": "wait",
+      "proofId": "P15",
+      "proofInBody": true,
+      "goalState": "active",
+      "rule": {
+        "all": [
+          "未签收"
+        ],
+        "except": [
+          "已撤销"
+        ]
+      },
+      "passed": 2,
+      "teamStatus": [
+        "retained"
+      ],
+      "stages": [
+        {
+          "step": "plan",
+          "receipt": 110,
+          "elapsedMs": 4152,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "member",
+          "receipt": 117,
+          "elapsedMs": 7418,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "deliver",
+          "receipt": 124,
+          "elapsedMs": 12762,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "review",
+          "receipt": 129,
+          "elapsedMs": 7852,
+          "replyModel": "glm-5.4"
+        }
+      ],
+      "teamEvent": 132,
+      "durationMs": 32184
+    },
+    {
+      "round": 5,
+      "material": [
+        "C57 已签收",
+        "B57 未签收 已作废",
+        "D57 未签收",
+        "A57 未签收"
+      ],
+      "expected": [
+        3,
+        4
+      ],
+      "memberSelection": [
+        3,
+        4
+      ],
+      "quote": "D57 未签收",
+      "actions": [
+        "withdrawn",
+        "rejected"
+      ],
+      "comparison": [
+        {
+          "actual": [
+            2,
+            3,
+            4
+          ],
+          "created": 1,
+          "expected": [
+            3,
+            4
+          ],
+          "used": false
+        }
+      ],
+      "review": "wait",
+      "proofId": "P6",
+      "proofInBody": true,
+      "goalState": "spent",
+      "rule": null,
+      "passed": null,
+      "teamStatus": [
+        "retained"
+      ],
+      "stages": [
+        {
+          "step": "plan",
+          "receipt": 144,
+          "elapsedMs": 3686,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "member",
+          "receipt": 151,
+          "elapsedMs": 6734,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "deliver",
+          "receipt": 158,
+          "elapsedMs": 16622,
+          "replyModel": "glm-5.4"
+        },
+        {
+          "step": "review",
+          "receipt": 163,
+          "elapsedMs": 11228,
+          "replyModel": "glm-5.4"
+        }
+      ],
+      "teamEvent": 166,
+      "durationMs": 38270
+    }
+  ],
+  "packagedOfflineReplay": {
+    "matchingPrompts": 20,
+    "matchingReplies": 20,
+    "identicalAnswers": 5,
+    "additionalModelCalls": 0,
+    "actions": [
+      "withdrawn",
+      "revised"
+    ],
+    "replayedOldExamples": 2,
+    "rule": {
+      "all": [
+        "未签收"
+      ],
+      "except": [
+        "已作废",
+        "已撤销"
+      ]
+    },
+    "hit": [
+      3,
+      4
+    ],
+    "miss": [
+      2
+    ],
+    "passed": 0,
+    "trialRequired": 2
+  }
+}
