@@ -10,9 +10,11 @@
 
 [工作台](http://127.0.0.1:4321/) · [操作记录](http://127.0.0.1:4321/#log) · [归档](http://127.0.0.1:4321/#archive) · [首页预览](output/preview/workspace.png) · [对话预览](output/preview/conversation.png) · [窄屏预览](output/preview/mobile.png)
 
-## Rust 桌面版 0.20.0
+## Rust 桌面版 0.20.1
 
-**接着做同一件事**　对话里点「持续跟进」，勾选这次需要的附件，核对服务和轮次再启动。目标与原对话可以互相打开。目标答复旁的「引用追问」把这条答复放进新对话草稿，检查后再发送。直接在目标底部提交补充会替换当前补充并推进目标。
+[下载桌面版与查看更新说明](https://github.com/xiongjun-studio/MixWork/releases/tag/v0.20.1)
+
+**接着做同一件事**　在首页或对话里点「持续跟进」，核对所选服务和轮次再启动。上次发送的附件需要重新勾选，原文件的修改不会自动同步。需要持续读取文本文件时，展开「完成标准、跟进来源与复核」，选择「定期读取文本文件」。目标与原对话可以互相打开。目标答复旁的「在新对话追问」把这条答复放进新对话草稿，检查后再发送。在目标底部发送新材料会替换初始附件文字或上次补充的材料，原内容仍可在记录中查看。
 
 **更新提醒**　安装前请暂停仍在运行的旧版目标和值守，等当前任务结束，退出旧版再启动新版。旧数据保留在原目录。
 
@@ -22,11 +24,11 @@
 
 | 平台 | 启动方式 |
 | --- | --- |
-| macOS 13 及以上，Apple Silicon 和 Intel | 双击 [MixWork.app](output/desktop-v0.20/MixWork.app)，或从[通用安装包](output/desktop-v0.20/MixWork-macOS-universal.dmg)拖到应用程序目录 |
-| Windows x64 | 打开 [MixWork-Windows-x64.exe](output/desktop-v0.20/MixWork-Windows-x64.exe) |
-| Windows ARM64 | 打开 [MixWork-Windows-arm64.exe](output/desktop-v0.20/MixWork-Windows-arm64.exe) |
+| macOS 13 及以上，Apple Silicon 和 Intel | 打开[通用安装包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-macOS-universal.dmg)，将 MixWork 拖入「应用程序」 |
+| Windows x64 | 打开 [MixWork-Windows-x64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-x64.exe) |
+| Windows ARM64 | 打开 [MixWork-Windows-arm64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-arm64.exe) |
 
-**Windows 独立试用**　下载 [x64 试用包](output/desktop-v0.20/MixWork-Windows-x64-Trial.zip) 或 [ARM64 试用包](output/desktop-v0.20/MixWork-Windows-arm64-Trial.zip)，完整解压到可写的本地文件夹，每次双击 `Start-MixWork.cmd`。首次可直接使用旁边的 `MixWork-Data`。直接双击 EXE 则沿用系统用户目录的设置。[试用说明](docs/Windows-Trial.txt) · [验证记录](output/verification/workspace-v0.20.md)
+**Windows 独立试用**　下载 [x64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-x64-Trial.zip) 或 [ARM64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-arm64-Trial.zip)，完整解压到可写的本地文件夹，每次双击 `Start-MixWork.cmd`。首次可直接使用旁边的 `MixWork-Data`。直接双击 EXE 则沿用系统用户目录的设置。[试用说明](docs/Windows-Trial.txt) · [验证记录](output/verification/workspace-v0.20.md)
 
 **已有试用数据**　暂停目标和值守，等待任务完成，退出旧版和后台，备份原目录。只替换原试用目录中的 `MixWork.exe`，保留原启动器、目录和自定义设置。继续从同一入口启动，已有数据库直接打开。
 
@@ -55,7 +57,7 @@
 
 导出位置的选择按工作目录保存在 `mixwork-storage.json`。默认使用系统下载目录。桌面后台的本机套接字仍放在系统临时目录。临时工作目录不能限制外部程序的系统访问权限，接入前需确认 CLI 可信。
 
-桌面版使用 Rust、Tauri 2、SQLite 和系统 WebView。Windows 需要 Microsoft Edge WebView2 Runtime。macOS 产物使用本地临时签名，尚未做 Apple 公证。Windows 产物未做 Authenticode 签名。可用 [SHA256SUMS.txt](output/desktop-v0.20/SHA256SUMS.txt) 核对发行文件。
+桌面版使用 Rust、Tauri 2、SQLite 和系统 WebView。Windows 需要 Microsoft Edge WebView2 Runtime。macOS 产物使用本地临时签名，尚未做 Apple 公证。Windows 产物未做 Authenticode 签名。可用 [SHA256SUMS.txt](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/SHA256SUMS.txt) 核对发行文件。
 
 应用内置页面和四份设计稿，启动时无需浏览器、Node.js 服务或本地端口。所选 CLI 需要单独安装和登录。桌面窗口通过本机套接字连接独立后台进程，同一数据目录只运行一个执行服务。关闭所有窗口后，有生效中的长期目标或已开启值守的服务继续运行，其他服务在短暂等待后退出。退出时正在分析的任务可能被中断，已排队的任务在下次启动时继续。
 
@@ -103,7 +105,7 @@ A17 接收人：林岚
 
 ### 普通摘录、规则与复核
 
-1. 发送“A17 由甲接收”。在「候选原文」点「摘录」，把主题填为“A17 当前接收人”，选择「事实」和 1 天。可以删减为连续原文。自己核实的新情况也可以用「新增记忆」登记。
+1. 发送“A17 由甲接收”。在「待确认」点「摘录」，把主题填为“A17 当前接收人”，选择「事实」和 1 天。可以删减为连续原文。自己核实的新情况也可以用「新增记忆」登记。
 2. 改派后，新增同主题的“A17 由乙接收”。两条都暂停使用。选定一条，写明改派依据，另一条会保留在「留档」。系统仅按同一事项的主题匹配，忽略空白和大小写。不同说法请尽量复用同一个主题。
 3. 事实可选 1、7、30 或 90 天。摘录按原始记录时间起算。进入最后四分之一时间时提示复核，到期后停止采用。引用、重读和解决冲突均不续期。重新核验要写明新依据。目标观察来源失效时，请停用旧条目并登记新材料。
 4. 长期约束可由本人确认成「规则」。规则持续生效，直到停用、被取代或出现冲突。规则本身不能增加工具、调用次数、授权范围或期限。
@@ -168,7 +170,7 @@ A17 接收人：林岚
 
 [查看 Claude Code 与 GLM-5.4 的五批实测及离线复验](output/verification/claude-glm-5.4.md)。0.6.1 统一了各步骤使用的原文行号，新增验收引文编号、回复模型与耗时记录。技能提议中的正反例行号支持单个整数和严格升序的整数数组。每个例子必须符合原文，多个例子仍只计为同一批材料。
 
-打开桌面版左下角的「运行设置」，点击「试跑自建技能」。五批内置签收记录会进入一条独立的本地演示对话。即使当前选中真实 CLI，试跑也只用本地规则，不发送草稿，不改变默认模型，不计入长期目标观察的普通分析次数。点击底部的步骤可以回看每一轮。[查看第 5 轮的撤回与修订](output/preview/skills.png)。
+打开桌面版左下角的「运行设置」，展开「自主协作与技能演示」后点击「试跑自建技能」。五批内置签收记录会进入一条独立的本地演示对话。即使当前选中真实 CLI，试跑也只用本地规则，不发送草稿，不改变默认模型，不计入长期目标观察的普通分析次数。点击底部的步骤可以回看每一轮。[查看第 5 轮的撤回与修订](output/preview/skills.png)。
 
 | 轮次 | 签收记录发生了什么 | 系统的操作 |
 | --- | --- | --- |
@@ -342,7 +344,7 @@ A17 接收人：林岚
 1. 点击输入框的回形针，或者把文件拖进对话。也可粘贴剪贴板里的文件或截图。文件作为独立卡片显示。输入框留给你的问题。
 2. 点击卡片可查看即将发送的文字。可以直接修改，或选择一段点击「只留选中部分」。点「完成」仅修改附件草稿，原文件保持不变。
 3. 写下问题，或选择「概括内容」「提取待办」「交叉核对」。只发文件时，默认请求概括重点和待办。本地演示仅使用关键词规则，分析文档请选可用的 CLI。
-4. 在原对话继续追问。要再次使用完整摘录，点开已发送的卡片，选择「添加到本轮」。历史上下文可能受长度和记忆边界限制。失败后「带回上次输入」可恢复附件。已归档的对话仍能查看当时发送的文字。
+4. 在原对话继续追问。要再次使用完整摘录，点开已发送的卡片，选择「添加到本轮」。历史上下文可能受长度和记忆边界限制。失败后「取回上次输入」可恢复附件。已归档的对话仍能查看当时发送的文字。
 
 | 文件 | 送入本轮的内容 |
 | --- | --- |
@@ -374,7 +376,7 @@ Claude Code 在受限模式下使用用户级 `~/.claude/settings.json` 中的�
 
 默认沿用 Claude Code 的推理强度。要在隔离测试中降低推理强度，可以只为当次启动设置 `MIXWORK_CLAUDE_EFFORT=low`。可选值为 `low`、`medium`、`high`、`xhigh`、`max`，CLI 和模型需要支持所选值。该设置不改变模型、登录或网关。不要在已有后台未退出时切换设置。低强度可能影响复杂任务的表现。
 
-若一次调用失败，打开原事项，点“带回上次输入”，确认所选 CLI 后再发送。首次失败与后续重试会各自留痕。
+若一次调用失败，打开原事项，点“取回上次输入”，确认所选 CLI 后再发送。首次失败与后续重试会各自留痕。
 
 ### 桌面端的服务管理
 

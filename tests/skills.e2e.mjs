@@ -122,6 +122,7 @@ test('one click runs a five-round local exercise without changing the selected p
   await page.selectOption('[data-model]','fixture')
   await page.fill('.composer textarea','尚未发送的私人草稿')
   await page.click('#rail [data-act=settings]')
+  await page.click('.settings-help summary')
   await page.click('[data-act=skill-demo]')
   await page.waitForSelector('.demo-steps button[data-step="4"][aria-pressed=true]')
   const id=page.url().split('#item/')[1]

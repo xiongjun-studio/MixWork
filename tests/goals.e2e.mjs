@@ -5,6 +5,40 @@ import {join} from 'node:path'
 import {desktop} from './desktop-fixture.mjs'
 
 const opts={skip:process.platform==='win32',timeout:50000}
+test('goal setup gives the draft room and keeps launch accessible while the fields scroll',opts,async t=>{
+  const {page,action,errors}=await desktop(t)
+  await page.setViewportSize({width:1360,height:850})
+  await action('goal-new')
+  const panel=page.locator('#panel')
+  const target=page.locator('#goalTarget')
+  const launch=page.locator('[data-act="goal-create"]')
+  assert.ok((await panel.boundingBox()).width>=720)
+  assert.ok((await target.boundingBox()).height>=150)
+  assert.ok((await page.locator('#goalProvider').boundingBox()).height>=38)
+  const draft='持续核对交接记录\n逐条说明缺失的证据'
+  const criterion='保留未完成事项\n列出重复项'
+  await target.fill(draft)
+  await page.fill('#goalCriterion',criterion)
+  await page.setViewportSize({width:760,height:540})
+  await page.selectOption('#goalSource','file')
+  const body=panel.locator('.goal-setup')
+  await body.evaluate(el=>{el.scrollTop=0})
+  const before=await launch.boundingBox()
+  assert.ok(before.y>0&&before.y+before.height<=540)
+  await body.evaluate(el=>{el.scrollTop=el.scrollHeight})
+  assert.ok(await body.evaluate(el=>el.scrollTop>0&&el.scrollWidth<=el.clientWidth))
+  assert.deepEqual(await launch.boundingBox(),before)
+  await launch.click()
+  await page.waitForSelector('#goalFile:focus')
+  assert.equal(await target.inputValue(),draft)
+  assert.equal(await page.inputValue('#goalCriterion'),criterion)
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({width:1360,height:850})
+  await action('settings')
+  assert.ok((await panel.boundingBox()).width<600)
+  assert.deepEqual(errors,[])
+})
+
 test('the objective UI scopes a file, observes, pauses, renews and stops',opts,async t=>{
   const {page,client,dir,action,errors}=await desktop(t)
   const path=join(dir,'test.md')

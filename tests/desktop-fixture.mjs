@@ -90,6 +90,8 @@ export async function desktop(t,fixture,review,locationBridge){
   await page.exposeFunction('bridge',client.invoke)
   await page.exposeFunction('locationBridge',(name,args)=>locationBridge?.(name,args,dir)??(name==='location_status'?{home:dir,active:dir,epoch:0}:null))
   await page.addInitScript(()=>{
+    // Do not implicitly use a paid service installed on the test machine.
+    if(localStorage.getItem('mixwork-model')===null)localStorage.setItem('mixwork-model','preview')
     window.__TAURI__={
       core:{invoke:(name,args)=>name==='workspace'?window.bridge(args.request):name.startsWith('location_')?window.locationBridge(name,args):Promise.resolve()},
       event:{listen:async(_,cb)=>{window.emitChange=cb;return ()=>{}}}

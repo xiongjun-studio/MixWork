@@ -84,6 +84,24 @@ test('register, test and select an internal CLI, preserve draft and enforce goal
   assert.deepEqual(errors,[])
 })
 
+test('a chat-only service never silently switches to another service when following a goal',opts,async t=>{
+  const {client,page,action,errors}=await desktop(t)
+  const data=await client.invoke({op:'provider_save',revision:0,id:null,spec:{...spec,structured:false,protocol:'text'}})
+  const id=data.entries[0].id
+  await page.reload()
+  await page.selectOption('[data-model]',id)
+  await page.fill('.composer textarea','每周核对一次报名情况')
+  await action('goal-track')
+  assert.equal(await page.inputValue('#goalProvider'),'')
+  assert.match(await page.innerText('.goal-method-warning'),/研发助手/)
+  assert.equal(await page.isDisabled('[data-act=goal-create]'),true)
+  await page.selectOption('#goalProvider','preview')
+  assert.equal(await page.isEnabled('[data-act=goal-create]'),true)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('[data-model]'),id)
+  assert.deepEqual(errors,[])
+})
+
 test('chat-only CLI, failed probes, revision conflicts and responsiveness during a probe',opts,async t=>{
   const {client:{invoke},dir}=await desktop(t)
   const script=join(dir,'probe.cjs'),record=join(dir,'started')

@@ -1,6 +1,6 @@
 # MixWork 架构与运行流程
 
-Rust 桌面版 0.20.0 · [交互图解](output/architecture.html) · [接入规范](MixWork-Channels.md) · [运行与安装](README.md) · [验证记录](output/verification/workspace-v0.20.md)
+Rust 桌面版 0.20.1 · [交互图解](output/architecture.html) · [接入规范](MixWork-Channels.md) · [运行与安装](README.md) · [验证记录](output/verification/workspace-v0.20.md)
 
 **长期存在的是目标、授权和证据。** 即使所有 Agent 都退出，Rust 后台仍能按时检查变化。下一次有事可做时，它用当前获准使用的材料重新组织一轮协作。没有任务时无须让一个模型持续思考。
 
