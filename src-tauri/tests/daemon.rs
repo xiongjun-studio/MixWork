@@ -29,6 +29,33 @@ fn within(mut condition: impl FnMut() -> bool) {
         thread::sleep(Duration::from_millis(20));
     }
 }
+// Exercise the same stdin/stdout transport as a user-supplied Node CLI.
+fn test_cli(dir: &std::path::Path) {
+    fs::create_dir_all(dir).unwrap();
+    let script = dir.join("test-provider.cjs");
+    fs::write(
+        &script,
+        r#"const fs=require('node:fs')
+const d=JSON.parse(fs.readFileSync(0,'utf8').trim().split('\n').at(-1))
+const answer={title:'测试',body:'已核对交接记录。',summary:'完成',question:'',options:[]}
+const next=d.assignment?.task?'':'交叉检查待办标记与重复内容'
+console.log(JSON.stringify(!d.stage?answer:d.stage==='plan'?
+ {issue:'核对交接',criterion:'可核对',members:[],reason:'直接答复',answer}:
+ {accept:true,useful:[],reason:'已核对',proofId:'P1',outcome:next?'advance':'wait',next}))"#,
+    )
+    .unwrap();
+    let node = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+        .unwrap();
+    let path = String::from_utf8(node.stdout).unwrap();
+    fs::write(
+        dir.join("fixture.json"),
+        json!([{"id":"offline","label":"测试服务","command":path.trim(),"args":[script]}])
+            .to_string(),
+    )
+    .unwrap();
+}
 fn start(dir: &std::path::Path) -> (ChildGuard, Value) {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_mixwork"));
     cmd.arg("--mixwork-service")
@@ -81,13 +108,14 @@ fn separate_data_folders_with_spaces_and_unicode_survive_restart() {
     let base = tempfile::tempdir().unwrap();
     let a = base.path().join("项目 甲").join("MixWork-Data");
     let b = base.path().join("项目 乙").join("MixWork-Data");
+    test_cli(&a);
     let (mut first, ep) = start(&a);
     let client = subscribe(&ep);
     let (_second, other) = start(&b);
     let _second_client = subscribe(&other);
     let id = call(
         &ep,
-        json!({"op":"submit","provider":"preview","input":"项目甲的记录","nonce":"check-folder"}),
+        json!({"op":"submit","provider":"offline","input":"项目甲的记录","nonce":"check-folder"}),
     )["id"]
         .clone();
     within(|| call(&ep, json!({"op":"detail","id":id}))["item"]["state"] == "done");
@@ -110,12 +138,13 @@ fn separate_data_folders_with_spaces_and_unicode_survive_restart() {
 #[test]
 fn background_owns_queue_reconnects_and_exits_when_paused() {
     let dir = tempfile::tempdir().unwrap();
+    test_cli(dir.path());
     let (mut server, ep) = start(dir.path());
     let client = subscribe(&ep);
     enable(&ep);
     call(
         &ep,
-        json!({"op":"submit","provider":"preview","input":"检查可靠性","nonce":"test"}),
+        json!({"op":"submit","provider":"offline","input":"检查可靠性","nonce":"test"}),
     );
     drop(client);
     thread::sleep(Duration::from_millis(2300));
@@ -242,8 +271,8 @@ echo '{"title":"原答复","body":"从完整回执恢复","summary":"完成"}'
     assert_eq!(call(&new_ep, json!({"op":"verify"}))["ok"], true);
 }
 
-fn demo_goal(file: &std::path::Path) -> Value {
-    json!({"op":"goal_create","spec":{"target":"检查交接记录是否重复或遗漏","criterion":"能核对行数与待办","provider":"preview",
+fn fixture_goal(file: &std::path::Path) -> Value {
+    json!({"op":"goal_create","spec":{"target":"检查交接记录是否重复或遗漏","criterion":"能核对行数与待办","provider":"offline",
         "source":"file","file":file,"period":1,"hours":1,"budget":5,"nonce":"automatic"}})
 }
 
@@ -251,11 +280,12 @@ fn demo_goal(file: &std::path::Path) -> Value {
 #[ignore = "uses a real one-minute deadline"]
 fn advances_next_task_with_no_window_and_no_reliability_watch() {
     let dir = tempfile::tempdir().unwrap();
+    test_cli(dir.path());
     let file = dir.path().join("samples.md");
     fs::write(&file, "夜班交接\n夜班交接\n- [ ] 待办").unwrap();
     let (mut server, ep) = start(dir.path());
     let sub = subscribe(&ep);
-    let id = call(&ep, demo_goal(&file))["id"].clone();
+    let id = call(&ep, fixture_goal(&file))["id"].clone();
     let detail = || call(&ep, json!({"op":"detail","id":id}));
     within(|| {
         let snapshot = detail();

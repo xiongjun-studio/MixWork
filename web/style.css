@@ -205,8 +205,11 @@ dialog[open]{display:flex;flex-direction:column;overflow:hidden}
 .provider small{display:block;font-size:12px}
 .provider-toolbar,.provider-card header,.provider-actions{display:flex;align-items:center;gap:8px}
 .provider-toolbar,.provider-card header{justify-content:space-between}
-.provider-toolbar{margin-top:18px}
+.provider-toolbar{margin-top:18px;flex-wrap:wrap}
 .provider-toolbar h3{margin:0}
+.provider-file{margin-top:18px;font-size:13px}
+.provider-file summary{cursor:pointer;color:var(--green)}
+.provider-file code{display:block;overflow-wrap:anywhere;user-select:text;background:var(--soft);border-radius:8px;padding:10px}
 dialog:has(#providerManager){width:min(560px,94vw)}
 #providerManager .empty{text-align:center;min-height:140px}
 #providerManager:has(form){padding-bottom:0;scroll-padding-bottom:76px}
@@ -591,13 +594,6 @@ dialog:has(>.goal-setup)>.ptop,.goal-submit{flex:none;padding:15px var(--goal-pa
 .skill-entry>small{display:block;margin-top:3px}
 .skill-entry .skill-links button{color:#92602d}
 .skill-shelf>small{display:block;padding:0 6px;line-height:1.7}
-.demo-steps{display:flex;gap:5px;max-width:var(--conversation);margin:0 auto;border:1px solid var(--line);background:#fff;border-radius:14px;padding:5px}
-.demo-steps button{display:flex;align-items:center;justify-content:center;gap:6px;flex:1;min-width:0;color:#5b7069;padding:8px 0;border-radius:10px;font-size:13px}
-.demo-steps button[aria-pressed=true],.demo-steps button:hover:not([disabled]){color:var(--green);background:var(--soft)}
-.demo-steps button span{font-size:11px;border:1px solid #cfddd6;width:18px;line-height:16px;border-radius:50%}
-.demo-steps button[aria-pressed=true] span{color:#fff;background:var(--green);border-color:var(--green)}
-.demo-steps button[disabled]{opacity:.55}
-@media(max-width:520px){.demo-steps button{gap:2px;font-size:12px}.demo-steps{gap:1px}}
 
 /* A second service is authorized only for the current form. */
 .team-options,.team-options .reviewer-picker,.organization-flow,.seat-changes{
@@ -907,13 +903,12 @@ dialog:has(.file-reader){width:min(670px,94vw)}
 .reply header .ask-answer:hover{background:#edf6f1}
 
 /* Desktop storage */
-.settings-help>:not(summary){margin-inline:14px}
-.settings-help button{margin-bottom:14px}
-:is(#storageSettings,.settings-help){margin-top:16px;border:1px solid var(--line);border-radius:12px;font-size:13px}
-:is(#storageSettings,.settings-help) summary,.storage-actions,.goal-folder,.storage-choice{display:flex;align-items:center;gap:8px}
-:is(#storageSettings,.settings-help) summary{padding:12px 14px;cursor:pointer;font-weight:550}
-:is(#storageSettings,.settings-help) summary svg:last-child{margin-left:auto}
-:is(#storageSettings,.settings-help)[open] summary svg:last-child{transform:rotate(180deg)}
+.settingsbody .service-required{padding:10px 12px;border-radius:10px;background:var(--soft);color:var(--green)}
+#storageSettings{margin-top:16px;border:1px solid var(--line);border-radius:12px;font-size:13px}
+#storageSettings summary,.storage-actions,.goal-folder,.storage-choice{display:flex;align-items:center;gap:8px}
+#storageSettings summary{padding:12px 14px;cursor:pointer;font-weight:550}
+#storageSettings summary svg:last-child{margin-left:auto}
+#storageSettings[open] summary svg:last-child{transform:rotate(180deg)}
 .storage-body{padding:0 14px 14px;overflow-wrap:anywhere}
 .storage-body small{display:block;line-height:1.6;margin-top:7px}
 .storage-path{user-select:text;border-radius:7px;padding:8px;background:#f1f6f3}

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "inhouse-cli",
+    "label": "内部助手",
+    "command": "C:\\Program Files\\nodejs\\node.exe",
+    "args": ["D:\\My AI\\cli.mjs"],
+    "protocol": "text",
+    "structured": false,
+    "enabled": false,
+    "timeoutSeconds": 120
+  }
+]

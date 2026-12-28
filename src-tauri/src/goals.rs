@@ -581,7 +581,7 @@ mod tests {
             criterion: "统计遗漏记录".into(),
             source: "workspace".into(),
             file: String::new(),
-            provider: "preview".into(),
+            provider: "test-local".into(),
             reviewer: None,
             period: 1,
             hours: 1,
@@ -605,6 +605,33 @@ mod tests {
         let r = s.claim()?.unwrap();
         let a = answer(s, &r)?;
         s.finish(&r, "done", "", Some(&a), None)
+    }
+
+    #[test]
+    fn legacy_work_is_retired_once_before_workers_can_pick_it_up() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("legacy.sqlite");
+        let mut s = Store::open(&path, false)?;
+        let mut spec = config();
+        spec.provider = "preview".into();
+        let at = now()?;
+        let id = s.create_goal(&spec, at)?;
+        tick(&mut s, at)?;
+        let chat = s.submit(None, "旧的消息", "preview", "legacy-chat")?;
+        let normal = s.submit(None, "新任务", "real", "real-chat")?;
+        drop(s);
+        let mut s = Store::open(&path, false)?;
+        assert_eq!(get(&s, &id)["state"], "done");
+        assert_eq!(s.detail(&chat)?["item"]["state"], "cancelled");
+        assert_eq!(s.detail(&chat)?["runs"][0]["input"], "旧的消息");
+        let audit = s.verify()?;
+        assert_eq!(audit["ok"], true);
+        drop(s);
+        let mut s = Store::open(&path, false)?;
+        assert_eq!(audit, s.verify()?);
+        assert_eq!(s.claim()?.unwrap().item, normal);
+        assert!(s.claim()?.is_none());
+        Ok(())
     }
 
     // Advance the scheduler's input clock only. This checks durable decisions
@@ -864,14 +891,14 @@ mod tests {
         spec.budget = 10;
         assert!(s.create_goal(&spec, now()?).is_err());
         assert!(s.archive(&id, true).is_err());
-        assert!(s.submit(Some(&id), "强制执行", "preview", "x").is_err());
+        assert!(s.submit(Some(&id), "强制执行", "test-local", "x").is_err());
         tick(&mut s, now()?)?;
         complete(&mut s)?;
         let due = s.goal_deadline()?.unwrap();
         tick(&mut s, due)?;
         assert!(s.claim()?.is_none());
         assert_eq!(get(&s, &id)["used"], 1);
-        s.submit(None, "private-user-note", "preview", "unrelated")?;
+        s.submit(None, "private-user-note", "test-local", "unrelated")?;
         let ordinary = s.claim()?.unwrap();
         s.finish(&ordinary, "failed", "private-message", None, None)?;
         tick(&mut s, due + MINUTE)?;
@@ -986,7 +1013,7 @@ mod tests {
         for n in 1..=5 {
             let r = s.claim()?.unwrap();
             assert_eq!(r.item, demo);
-            assert_eq!(r.provider, "preview");
+            assert_eq!(r.provider, "test-local");
             let a = answer(&mut s, &r)?;
             assert_eq!(a["team"]["round"], n);
             s.finish(&r, "done", "", Some(&a), None)?;
@@ -1055,7 +1082,7 @@ mod tests {
         s.finish(&r, "done", "", Some(&a), None)?;
         drop(s);
         let mut s = Store::open(&path, false)?;
-        let (_, team) = previous_team(&s.db, &id, "preview")?.unwrap();
+        let (_, team) = previous_team(&s.db, &id, "test-local")?.unwrap();
         assert_eq!(team["round"], 5);
         assert_eq!(team["library"]["entries"][0]["passed"], 2);
         assert_eq!(

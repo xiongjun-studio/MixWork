@@ -112,47 +112,8 @@ pub(super) fn for_review(resolved: &Value) -> Value {
     copy
 }
 
-pub(super) fn demo(a: &Value, goal: &str) -> Option<Value> {
-    if !a["task"].as_str().unwrap_or("").is_empty() {
-        return None;
-    }
-    let hints = a["discovery"].as_array()?;
-    let target = format!("{} {}", goal, a["criterion"].as_str().unwrap_or(""));
-    let matches = |kind: &Value| {
-        let words: &[&str] = match kind.as_str() {
-            Some("pending") => &["待办", "勾选", "未完成", "积压"],
-            Some("duplicate") => &["重复", "去重", "重发", "多次"],
-            _ => &["接收人", "冲突", "矛盾", "不一致", "异值"],
-        };
-        words.iter().any(|s| target.contains(s))
-    };
-    let index = hints.iter().position(|h| matches(&h["kind"])).unwrap_or(0);
-    let item = hints.get(index)?;
-    let (why, need, verify, method) = match item["kind"].as_str()? {
-        "conflict" => (
-            "两条记录可能对应不同对象或不同时间。先核实各自的适用范围，再判断采用哪一条。",
-            "记录对应的业务编号、生效时间和原始凭证。",
-            "核对原始凭证与最新记录，确认该对象的有效值一致。",
-            "clarify",
-        ),
-        "duplicate" => (
-            "相同文字可能对应不同事件，直接合并可能遗漏真实记录。",
-            "每条记录对应的业务编号和发生时间。",
-            "对照业务编号和时间，确认同一事件只被处理一次。",
-            "compare",
-        ),
-        "pending" => (
-            "未勾选的事项可能遗漏，也可能只是还没更新记录。",
-            "对应事项的完成凭证或验收回执。",
-            "对照原任务与验收回执，确认事项实际完成。",
-            "verify",
-        ),
-        _ => return None,
-    };
-    Some(
-        json!({"hint":index+1,"why":why,"gap":"evidence","need":need,"verify":verify,"method":method}),
-    )
-}
+#[cfg(test)]
+use super::demo::choose as demo;
 
 #[cfg(test)]
 mod tests {

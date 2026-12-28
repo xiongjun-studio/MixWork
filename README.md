@@ -10,9 +10,9 @@
 
 [工作台](http://127.0.0.1:4321/) · [操作记录](http://127.0.0.1:4321/#log) · [归档](http://127.0.0.1:4321/#archive) · [首页预览](output/preview/workspace.png) · [对话预览](output/preview/conversation.png) · [窄屏预览](output/preview/mobile.png)
 
-## Rust 桌面版 0.20.1
+## Rust 桌面版 0.20.2
 
-[下载桌面版与查看更新说明](https://github.com/xiongjun-studio/MixWork/releases/tag/v0.20.1)
+[下载桌面版与查看更新说明](https://github.com/xiongjun-studio/MixWork/releases/tag/v0.20.2)
 
 **接着做同一件事**　在首页或对话里点「持续跟进」，核对所选服务和轮次再启动。上次发送的附件需要重新勾选，原文件的修改不会自动同步。需要持续读取文本文件时，展开「完成标准、跟进来源与复核」，选择「定期读取文本文件」。目标与原对话可以互相打开。目标答复旁的「在新对话追问」把这条答复放进新对话草稿，检查后再发送。在目标底部发送新材料会替换初始附件文字或上次补充的材料，原内容仍可在记录中查看。
 
@@ -20,15 +20,15 @@
 
 **带文件提问**　把文件拖到首页，写下问题后直接发送。点击文件名可以检查或删减将要发送的文字。[输入框](output/preview/chat-draft.png) · [对话](output/preview/chat-reply.png) · [窄屏](output/preview/chat-mobile.png) · [格式与限制](#在对话里使用文件)
 
-**接入内部 CLI**　打开「运行设置 → 管理模型服务 → 添加 CLI」。已有命令能从标准输入读提示词、从标准输出返回答复，就可以选「纯文本」。需要区分规划、复核等步骤，或要显示进度时，选 [mixwork.provider/v1](docs/Provider-v1.md)。[查看配置界面](output/preview/provider-setup.png) · [查看测试结果](output/preview/provider-ready.png)
+**接入内部 CLI**　可以[让 AI 分析并追加配置](docs/Provider-v1.md#通过配置文件添加)，也可以打开「运行设置 → 管理模型服务 → 添加 CLI」。独立程序直接选择可执行文件。Node.js 脚本请选择 `node`（Windows 为 `node.exe`），在启动参数第一行填写入口脚本绝对路径，其他参数每行一个。已有命令能从标准输入读提示词、从标准输出返回答复，就可以选「纯文本」。需要区分规划、复核等步骤，或要显示进度时，选 [mixwork.provider/v1](docs/Provider-v1.md)。[查看配置界面](output/preview/provider-setup.png) · [查看测试结果](output/preview/provider-ready.png)
 
 | 平台 | 启动方式 |
 | --- | --- |
-| macOS 13 及以上，Apple Silicon 和 Intel | 打开[通用安装包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-macOS-universal.dmg)，将 MixWork 拖入「应用程序」 |
-| Windows x64 | 打开 [MixWork-Windows-x64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-x64.exe) |
-| Windows ARM64 | 打开 [MixWork-Windows-arm64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-arm64.exe) |
+| macOS 13 及以上，Apple Silicon 和 Intel | 打开[通用安装包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/MixWork-macOS-universal.dmg)，将 MixWork 拖入「应用程序」 |
+| Windows x64 | 打开 [MixWork-Windows-x64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/MixWork-Windows-x64.exe) |
+| Windows ARM64 | 打开 [MixWork-Windows-arm64.exe](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/MixWork-Windows-arm64.exe) |
 
-**Windows 独立试用**　下载 [x64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-x64-Trial.zip) 或 [ARM64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/MixWork-Windows-arm64-Trial.zip)，完整解压到可写的本地文件夹，每次双击 `Start-MixWork.cmd`。首次可直接使用旁边的 `MixWork-Data`。直接双击 EXE 则沿用系统用户目录的设置。[试用说明](docs/Windows-Trial.txt) · [验证记录](output/verification/workspace-v0.20.md)
+**Windows 独立试用**　下载 [x64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/MixWork-Windows-x64-Trial.zip) 或 [ARM64 试用包](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/MixWork-Windows-arm64-Trial.zip)，完整解压到可写的本地文件夹，每次双击 `Start-MixWork.cmd`。首次可直接使用旁边的 `MixWork-Data`。直接双击 EXE 则沿用系统用户目录的设置。[试用说明](docs/Windows-Trial.txt) · [验证记录](output/verification/workspace-v0.20.md)
 
 **已有试用数据**　暂停目标和值守，等待任务完成，退出旧版和后台，备份原目录。只替换原试用目录中的 `MixWork.exe`，保留原启动器、目录和自定义设置。继续从同一入口启动，已有数据库直接打开。
 
@@ -57,7 +57,7 @@
 
 导出位置的选择按工作目录保存在 `mixwork-storage.json`。默认使用系统下载目录。桌面后台的本机套接字仍放在系统临时目录。临时工作目录不能限制外部程序的系统访问权限，接入前需确认 CLI 可信。
 
-桌面版使用 Rust、Tauri 2、SQLite 和系统 WebView。Windows 需要 Microsoft Edge WebView2 Runtime。macOS 产物使用本地临时签名，尚未做 Apple 公证。Windows 产物未做 Authenticode 签名。可用 [SHA256SUMS.txt](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.1/SHA256SUMS.txt) 核对发行文件。
+桌面版使用 Rust、Tauri 2、SQLite 和系统 WebView。Windows 需要 Microsoft Edge WebView2 Runtime。macOS 产物使用本地临时签名，尚未做 Apple 公证。Windows 产物未做 Authenticode 签名。可用 [SHA256SUMS.txt](https://github.com/xiongjun-studio/MixWork/releases/download/v0.20.2/SHA256SUMS.txt) 核对发行文件。
 
 应用内置页面和四份设计稿，启动时无需浏览器、Node.js 服务或本地端口。所选 CLI 需要单独安装和登录。桌面窗口通过本机套接字连接独立后台进程，同一数据目录只运行一个执行服务。关闭所有窗口后，有生效中的长期目标或已开启值守的服务继续运行，其他服务在短暂等待后退出。退出时正在分析的任务可能被中断，已排队的任务在下次启动时继续。
 
@@ -109,7 +109,7 @@ A17 接收人：林岚
 2. 改派后，新增同主题的“A17 由乙接收”。两条都暂停使用。选定一条，写明改派依据，另一条会保留在「留档」。系统仅按同一事项的主题匹配，忽略空白和大小写。不同说法请尽量复用同一个主题。
 3. 事实可选 1、7、30 或 90 天。摘录按原始记录时间起算。进入最后四分之一时间时提示复核，到期后停止采用。引用、重读和解决冲突均不续期。重新核验要写明新依据。目标观察来源失效时，请停用旧条目并登记新材料。
 4. 长期约束可由本人确认成「规则」。规则持续生效，直到停用、被取代或出现冲突。规则本身不能增加工具、调用次数、授权范围或期限。
-5. 在「变更记录」查看每轮选取的依据和历次修改。使用次数按进入运行上下文的轮次计，包含本地演示和之后中断的轮次。停用会取消该事项正在运行或排队的分析，已发送的内容无法收回。
+5. 在「变更记录」查看每轮选取的依据和历次修改。使用次数按进入运行上下文的轮次计，包含之后中断的轮次。停用会取消该事项正在运行或排队的分析，已发送的内容无法收回。
 
 **开启后有哪些变化**　第一次保存、修改、到期或来源变化会让后续分析从新一轮积累对话、成员经验和技能。旧对话与裁决仍在本地审计中。请把需要长期遵守的裁决另存为规则。长期目标、当前观察与补充材料仍按原授权提供。即使最后一条记忆已停用，系统也不会自动恢复旧上下文。
 
@@ -121,7 +121,7 @@ A17 接收人：林岚
 
 桌面版在左侧「成果库」中按事项切换，也可从对话右上角直接打开。网页版沿用原有导出能力。[界面预览](output/preview/artifacts.png) · [实测记录](output/verification/artifacts-v0.8.md)
 
-1. 选择「本地演示」，开启「自主协作」，发送“群里有重复提醒，核对改派后的签收记录”。进入成果库，选中「分析答复.md」并锁定。
+1. 选择支持结构化 JSON 的服务，开启「自主协作」，发送“群里有重复提醒，核对改派后的签收记录”。进入成果库，选中「分析答复.md」并锁定。
 2. 回到同一对话，再次打开「自主协作」，补充“乙说没有收到，系统却显示全部签收”。新版会留在待确认区。先查看原文和来源，再决定采用新版或保留当前版。手动采用会锁定所选版本，不会替用户提交目标裁决。
 3. 在搜索框输入订单号或原句查找所有已收录版本，包括历史和归档文件。点击结果定位到该版本。查询在本地完成，按原文连续匹配，英文字母忽略 ASCII 大小写，最多显示最近 40 条。选中旧版查看不会改变采用版。
 4. 「整理规则」可以指定复核报告的目录、新版自动采用或等待确认，以及过程记录的归档期限。默认只影响后续。勾选「同时整理已有文件」会先列出变更，跳过已归档和锁定的文件，保留单件人工分类。版本或影响范围变化时需要重新预览。
@@ -154,10 +154,7 @@ A17 接收人：林岚
 
 ### 在同一对话试两轮
 
-选择「本地演示」，每次发送前都打开「自主协作」。演示不会调用在线模型。
-
-1. 发送「群里重复提醒，请复核签收记录。」。协调者预留了「反例复查」，本轮没有分歧，它不参与调查。
-2. 接着发送「改派后群里仍有重复提醒，签收记录前后矛盾。」。展开第二轮卡片，可以看到「反例复查」补位并进入试用，「打扰来源」转为长期跟进。本轮只有「打扰来源」有表决权。
+选择支持结构化 JSON 的服务，每次发送前打开「自主协作」。第一轮发送「群里重复提醒，请复核签收记录」，再补充「改派后群里仍有重复提醒，签收记录前后矛盾」。展开卡片查看是否安排独立复核。成员和分工由所选服务按需决定。
 
 ### 何时补位，何时调用第二个服务
 
@@ -170,7 +167,7 @@ A17 接收人：林岚
 
 [查看 Claude Code 与 GLM-5.4 的五批实测及离线复验](output/verification/claude-glm-5.4.md)。0.6.1 统一了各步骤使用的原文行号，新增验收引文编号、回复模型与耗时记录。技能提议中的正反例行号支持单个整数和严格升序的整数数组。每个例子必须符合原文，多个例子仍只计为同一批材料。
 
-打开桌面版左下角的「运行设置」，展开「自主协作与技能演示」后点击「试跑自建技能」。五批内置签收记录会进入一条独立的本地演示对话。即使当前选中真实 CLI，试跑也只用本地规则，不发送草稿，不改变默认模型，不计入长期目标观察的普通分析次数。点击底部的步骤可以回看每一轮。[查看第 5 轮的撤回与修订](output/preview/skills.png)。
+在同一对话中开启「自主协作」，分批提供脱敏签收记录。以下为一次筛选规则从提炼到修订的例子，实际过程取决于证据和复核结果。
 
 | 轮次 | 签收记录发生了什么 | 系统的操作 |
 | --- | --- | --- |
@@ -185,7 +182,7 @@ A17 接收人：林岚
 普通对话打开「自主协作」，或者启动一个长期目标。提供含正例和反例的多行文本即可。可用[签收记录](examples/签收记录.txt)的副本，配合「指定文本文件」观察。更新记录时要有新的待核对内容。原文和引文重复不会增加通过次数。长期目标的轮次与费用规则照常生效，试用不会自行追加轮次。
 
 - **适用范围**　当前自建技能用于逐行筛选。对每行做区分大小写的字面匹配，要求所有必需短语同时出现且没有任何排除短语。两组各限 1 至 3 个短语，每个最长 24 字。支持当轮输入、文件观察或手动补充的文本，至少两行非空，最多 128 行，每行不超过 160 字，独立标注最多 32 个命中行号。超出范围仍可正常分析。
-- **生成和使用**　真实 CLI 在已有的成员和复核调用中分别提供可选的 `selectedLines` 和 `skillProposal`。本地演示按预设的状态词和例外词模拟。Rust 负责检查来源、执行筛选并比较行号。成员看不到候选规则及其本轮输出。只有已启用且与本轮独立标注一致的结果才能进入汇总。标注缺失时回到内置方法。盲测衡量一致性，不能代替人工验证现实结果。
+- **生成和使用**　真实 CLI 在已有的成员和复核调用中分别提供可选的 `selectedLines` 和 `skillProposal`。Rust 负责检查来源、执行筛选并比较行号。成员看不到候选规则及其本轮输出。只有已启用且与本轮独立标注一致的结果才能进入汇总。标注缺失时回到内置方法。盲测衡量一致性，不能代替人工验证现实结果。
 - **隔离与回退**　每个对话和分析服务最多保留 8 项技能。只复用于相同核对问题、基础方法和输入类型。新裁决生效或连续 12 轮未更新后停止沿用旧版。发现冲突或新证据贡献未获认可时撤回。自动修订只允许保留原命中条件并补充有依据的排除条件。最近 32 项撤回规则在同一裁决范围内不能原样重新启用。
 - **人工控制**　在协作卡片点「查看技能库」，或打开右侧「详情」。空闲时可停用指定版本，旧记录仍可导出。停用操作会检查版本，过期页面无法停掉新版本。涉及新增访问的提议可进入人工裁决，确认只登记意见。系统不安装外部软件，不执行 AI 生成的代码，不扩大 MCP 权限。
 - **审计与成本**　创建、验证、撤回和修订随答复一起提交，原始示例、规则与复核材料会保存在本机。选择真实服务会把分析材料发给该服务，逐行核对可能增加输入量。仍沿用每轮至多 6 次 CLI 调用的限制。详细实现见[技能规则与验证](src-tauri/src/team/skills.rs)和[桌面端到端测试](tests/skills.e2e.mjs)。
@@ -194,12 +191,11 @@ A17 接收人：林岚
 
 桌面版 0.5.0 的自主协作和长期目标都会参考过去的复核记录。你只需要给出想法。展开协作卡片可以看到实际使用的方法、材料来源、调整原因和贡献次数，点击「第 1 轮线索」可回到当时的材料。[查看第二轮示例](output/preview/learning.png)。
 
-### 两轮本地演示
+### 在同一对话观察两轮结果
 
-1. 新建对话，选择「本地演示」，打开「自主协作」，发送「群里有重复通知，想减少打扰。」
+1. 新建对话，选择支持结构化 JSON 的服务，打开「自主协作」，发送「群里有重复通知，想减少打扰。」
 2. 在同一对话再次打开「自主协作」，发送「订单 A17 改派后又收到两次通知。」
-3. 展开第二轮卡片。系统参考第一轮的复核记录，在「验证结果」和「澄清假设」中选了后者，提示先区分新接手人的首次通知与原接收人的重复提醒。成员获得两次不同证据的认可后转为长期跟进。
-4. 可以在全新对话里只做第二步作为对照。没有前一轮经验时，演示会从通知与签收时间入手核对。
+3. 展开第二轮卡片，查看是否参考了第一轮的证据，以及核对方法和成员状态有没有变化。可以在新对话中单独执行第二步作为对照。
 
 ### 哪些经验能改变后续工作
 
@@ -220,7 +216,7 @@ A17 接收人：林岚
 
 从已有对话发起时，优先使用未发草稿，空白时带入上条用户消息。历史附件默认不选。新添加的文件默认勾选，按需取消。选中的文字快照作为初始补充材料，后续补充会替换它。若要持续读取原文件，请展开「验收要求、观察来源与复核」单独授权。旧对话的其他消息和记忆不会自动复制。
 
-空白新建默认本地演示。已有对话或首页带文件时优先预选可用的原服务，请在启动前核对。默认每 15 分钟检查一次，授权 24 小时，最多运行 3 轮。首轮立即开始。未创建目标时不会自行调用模型。启动后，不需要另外开启「运行检查」就能在关窗后继续执行。电脑休眠时无法执行，唤醒后按到期时间检查。关机、退出登录或后台被终止后，需要重新打开应用。没有安装系统启动项或云端服务。
+新建目标时会沿用当前所选服务。若该服务只支持普通对话，请先选择其他服务。默认每 15 分钟检查一次，授权 24 小时，最多运行 3 轮。首轮立即开始。未创建目标时不会自行调用模型。启动后，不需要另外开启「运行检查」就能在关窗后继续执行。电脑休眠时无法执行，唤醒后按到期时间检查。关机、退出登录或后台被终止后，需要重新打开应用。没有安装系统启动项或云端服务。
 
 | 观察来源 | 可用材料 | 何时继续 |
 | --- | --- | --- |
@@ -236,13 +232,13 @@ A17 接收人：林岚
 
 **使用真实 CLI 前请核对材料与费用。** 每轮合计调用 2 至 6 次。轮次上限可选 1、3、5 或 10，三轮至多启动 18 次 CLI。实际费用和服务内部重试由提供方决定。授权期间文件更新和本机接收的材料都可能自动发给主服务，触发交叉复核时也可能发给你指定的复核服务。输入、材料与响应会保存在本机操作记录中。请只选择有权提交、且不会写入敏感信息的文件。不会修改观察文件、发消息或部署。
 
-试跑时选择「本地演示」，目标填「持续核对交接记录，减少重复与遗漏」。观察来源选「指定文本文件」，选中[交接记录示例](examples/交接记录.md)的副本，间隔设为 1 分钟，预算设为 3 轮。首轮会指出第 5 行与前文重复，第 4 行还有待办。下一轮交叉检查后等待文件更新。此时删掉副本里的重复行并保存，下一次检查会用最后一轮核对新内容。演示使用固定规则，真实 CLI 才会按目标提出开放式议题。
+例如，目标填写「持续核对交接记录，减少重复与遗漏」，来源选择「定期读取文本文件」，指定[交接记录示例](examples/交接记录.md)的副本。检查间隔设为 1 分钟，最多分析 3 轮。先核对首轮结果，再修改副本，观察目标如何跟进。真实调用可能产生费用。
 
 ### 发现线索
 
 在长期目标中观察一份[示例交接单](examples/交接线索示例.md)。当材料里出现同段同名字段异值、未勾选待办或重复行时，点击目标顶部的「发现线索」，可查阅原文、渠道、行号和原始事件。没有线索时入口自动收起。[界面预览](output/preview/discovery.png) · [识别与对比规则](MixWork-Architecture.md#如何从观察材料中发现线索)
 
-普通对话与目标补充说明不会触发这套检测。检测由本机完成。正常的材料更新仍可按既有授权触发分析，候选数量不影响轮次。首次尝试可使用本地演示。
+普通对话与目标补充说明不会触发这套检测。检测由本机完成。正常的材料更新仍可按既有授权触发分析，候选数量不影响轮次。
 
 ### 长期目标自动修正
 
@@ -278,7 +274,7 @@ A17 接收人：林岚
 
 展开长期目标的协作卡，可查看获复核认可的优先建议、原文、建议方法、缺少的证据或能力，以及后续验收条件。点击原始记录可返回本轮使用的快照。下一次分析拿到同一渠道的下一份快照时，系统会尝试对照上一次核对的线索。[界面预览](output/preview/priority.png) · [工作流程与边界](MixWork-Architecture.md#如何决定本轮优先核对什么)
 
-使用本地演示可以验证已有规则线索的选择与对比。使用真实 CLI 时，还可发现规则之外的疑点。例如，为[发货记录示例](examples/发货核对示例.txt)建立长期目标，填写「持续核对发货记录，找出最影响履约的一项疑点，说明如何复验」。分析使用原有目标授权，仍会消耗模型额度。实际建议和成员数量取决于模型。
+模型也可以提出规则之外的疑点。例如，为[发货记录示例](examples/发货核对示例.txt)建立长期目标，填写「持续核对发货记录，找出最影响履约的一项疑点，说明如何复验」。分析使用原有目标授权，仍会消耗模型额度。实际建议和成员数量取决于模型。
 
 ### 自动推进与停止
 
@@ -293,7 +289,7 @@ A17 接收人：林岚
 
 桌面版 0.3.0 在输入框旁增加「自主协作」。普通发送沿用原来的单次分析，开启后仅影响本次提交。同一对话下一次启用协作时，会接续所选服务上次成功提交的成员记录。[查看演示截图](output/preview/team.png)。
 
-先用本地演示试一遍。选择「本地演示」，点击「自主协作」，输入「群里太吵了，怎样合并重复通知又不漏掉重要交接？」。展开答复前的协作卡片，点击引文可定位到原始记录。下一轮补充「夜班发现同一任务重复提醒三次，仍漏掉一条交接」，再次开启协作并发送。演示通过关键词分配核对任务，调用模型的次数为零。
+选择支持结构化 JSON 的服务，点击「自主协作」，输入「群里太吵了，怎样合并重复通知又不漏掉重要交接？」。展开答复前的协作卡片，点击引文可定位到原始记录。下一轮补充「夜班发现同一任务重复提醒三次，仍漏掉一条交接」，再次开启协作并发送。
 
 选择 Codex、Claude Code 或已配置的自定义 CLI 时，每个模型步骤独立调用一次。主服务负责组队、调查、汇总及默认复核。服务需支持按提示词返回 JSON。不同步骤会重复发送部分对话材料，可能额外计费。模型调用按顺序执行，可在对话中取消。
 
@@ -333,7 +329,7 @@ A17 接收人：林岚
 ## 第一次使用
 
 1. 在首页输入想法，按 Enter 或点击向上箭头发送。Shift + Enter 换行，Command / Ctrl + Enter 也可发送。可同时提交多份材料。
-2. 输入框里可以切换 Codex CLI、Claude Code 或本地演示。桌面和网页分别记住选择。本地演示仅用关键词规则整理内容。选 CLI 时，提交的文字及相关历史会交给对应服务处理，可能使用账号额度。工作台仅检查命令是否可用，首次调用前请确保已登录。
+2. 输入框里可以切换 Codex CLI、Claude Code 或已配置的其他 CLI。桌面和网页分别记住选择。选 CLI 时，提交的文字及相关历史会交给对应服务处理，可能使用账号额度。工作台仅检查命令是否可用，首次调用前请确保已登录。
 3. 发送后在中间阅读回复并继续追问。分析期间可以先写下一条消息。左侧可新建、搜索或切换对话，也可以按 Command / Ctrl + K 搜索。每条对话都有独立地址，刷新可恢复已提交的消息。未发送的草稿只在当前页面切换对话时保留。
 4. 右侧可以查看动态、待裁决事项和详情。点击右上角的面板图标打开，点击关闭按钮收起。桌面版首次使用时收起右侧栏，之后沿用你的选择。遇到取舍时，在对话里选择方案或填写意见。裁决会进入后续上下文，确认不会触发外部执行。
 5. 对话顶部可导出单项 JSON 或归档。归档后可恢复。操作记录页支持搜索标题、内容、运行编号和摘要，点击记录可定位到对应对话和原始事件。
@@ -343,7 +339,7 @@ A17 接收人：林岚
 
 1. 点击输入框的回形针，或者把文件拖进对话。也可粘贴剪贴板里的文件或截图。文件作为独立卡片显示。输入框留给你的问题。
 2. 点击卡片可查看即将发送的文字。可以直接修改，或选择一段点击「只留选中部分」。点「完成」仅修改附件草稿，原文件保持不变。
-3. 写下问题，或选择「概括内容」「提取待办」「交叉核对」。只发文件时，默认请求概括重点和待办。本地演示仅使用关键词规则，分析文档请选可用的 CLI。
+3. 写下问题，或选择「概括内容」「提取待办」「交叉核对」。只发文件时，默认请求概括重点和待办。
 4. 在原对话继续追问。要再次使用完整摘录，点开已发送的卡片，选择「添加到本轮」。历史上下文可能受长度和记忆边界限制。失败后「取回上次输入」可恢复附件。已归档的对话仍能查看当时发送的文字。
 
 | 文件 | 送入本轮的内容 |
@@ -384,22 +380,11 @@ Claude Code 在受限模式下使用用户级 `~/.claude/settings.json` 中的�
 
 支持普通文本问答的 CLI 可关闭「模型支持按提示返回结构化 JSON」。协作、长期目标和交叉复核需要开启此能力并遵循步骤要求。服务部署位置是手动填写的说明，实际数据流向由 CLI 决定。超时可设 1–900 秒，并发上限为 1 或 2。桌面管理的配置与测试结果存于数据目录的单独文件 `model-services.sqlite`，不随事项导出或网页数据库导入。程序路径和参数按明文存储。
 
-### 兼容已有配置文件
+### 通过配置文件接入 CLI
 
-也可创建 JSON 数组配置文件，将 `MIXWORK_PROVIDERS_FILE` 指向它，再重启。示例中的命令路径需换成本机的真实绝对路径。
+macOS 默认读取 `~/.mixwork/providers.json`，Windows 默认读取 `%USERPROFILE%\.mixwork\providers.json`。如设置了 `MIXWORK_PROVIDERS_FILE` 则优先读取指定文件。文件由当前用户的工作目录共用。只添加可信的只读程序，请勿写入密钥。
 
-```json
-[
-  {
-    "id": "local-ai",
-    "label": "我的模型",
-    "command": "/absolute/path/to/read-only-cli",
-    "args": []
-  }
-]
-```
-
-此文件中的服务由文件维护，不在桌面管理页中修改。桌面版可额外指定 `"protocol": "mixwork.provider/v1"`，旧网页只支持纯文本。默认命令通过标准输入接收 UTF-8 提示词，标准输出写最终文本，也可返回包含 title、summary、body、question、options 的 JSON 对象。只接入可信且不执行其他操作的命令。临时目录不提供完整的操作系统沙箱。配置文件不要放密钥。
+参见[给 AI 的接入说明和命令](docs/Provider-v1.md#通过配置文件添加)、[配置模板](examples/providers.json)与 [JSON Schema](schemas/mixwork.providers.v1.schema.json)。桌面版可用 `--mixwork-providers check` 校验、`--mixwork-providers add` 追加。保存后在「运行设置」点击「刷新服务」再选用。旧网页版只支持纯文本协议。
 
 消息入口由 [lib/channels.mjs](lib/channels.mjs) 区分。网页在本机使用 web 通道。以后的机器人或邮件适配器负责认证来源、区分账号与会话、核对回复对象和授权，再使用同一接口。
 
@@ -411,7 +396,7 @@ MCP 可以承载发送、查询等工具能力。消息到达、会话归属、�
 
 ## 桌面构建与验证
 
-使用 Rust 稳定版和对应平台的编译工具。锁定的依赖记录在 [Cargo.lock](src-tauri/Cargo.lock)。桌面窗口与消息入口见 [main.rs](src-tauri/src/main.rs)，任务调度、单实例锁和导入导出见 [runtime.rs](src-tauri/src/runtime.rs)，后台进程与重连见 [service.rs](src-tauri/src/service.rs)，SQLite 存储见 [store.rs](src-tauri/src/store.rs)，值守策略与验收见 [watch.rs](src-tauri/src/watch.rs)。两端共用 `web/` 页面，修改页面后需要重新构建桌面包。
+使用 Rust 稳定版和对应平台的编译工具。集成测试使用 Node.js 24 及以上版本和独立的离线测试程序，不会将它们注册到用户工作区。锁定的依赖记录在 [Cargo.lock](src-tauri/Cargo.lock)。桌面窗口与消息入口见 [main.rs](src-tauri/src/main.rs)，任务调度、单实例锁和导入导出见 [runtime.rs](src-tauri/src/runtime.rs)，后台进程与重连见 [service.rs](src-tauri/src/service.rs)，SQLite 存储见 [store.rs](src-tauri/src/store.rs)，值守策略与验收见 [watch.rs](src-tauri/src/watch.rs)。两端共用 `web/` 页面，修改页面后需要重新构建桌面包。
 
 ```sh
 cargo test --locked --manifest-path src-tauri/Cargo.toml -- --include-ignored
@@ -422,7 +407,7 @@ cargo run --release --locked --manifest-path src-tauri/Cargo.toml
 - Windows 上使用 MSVC 和 Windows SDK。运行 `.\scripts\package-windows.ps1 -Architecture x64` 或 `.\scripts\package-windows.ps1 -Architecture arm64`。交叉编译 ARM64 时需要相应的 MSVC 组件和 Rust 目标。
 - 构建产物在 `output/desktop-v0.20/`。在 macOS 运行 `python3 scripts/benchmark-mac.py` 可用五个临时数据目录测量从 Rust 入口到首页数据加载和界面初始化完成的时间。这个值不包含系统启动进程前的等待和屏幕实际绘制时间。
 
-上面的测试包含两个并行的一分钟无人值守场景，分别检查目标自主推进和可靠性复查。macOS 还会模拟回执写入后、对话保存前的服务崩溃。安装 Chrome 和 Playwright 后，执行 `cargo build --locked --manifest-path src-tauri/Cargo.toml`，再执行 `node --test tests/goals.e2e.mjs tests/team.e2e.mjs tests/learning.e2e.mjs tests/skills.e2e.mjs tests/organization.e2e.mjs tests/artifacts.e2e.mjs tests/memory.e2e.mjs tests/watch.e2e.mjs tests/channels.e2e.mjs tests/channel-input.e2e.mjs tests/discovery.e2e.mjs tests/priority.e2e.mjs tests/lookup.e2e.mjs tests/repair.e2e.mjs tests/provider-management.e2e.mjs tests/attachments.e2e.mjs tests/journey.e2e.mjs`，可用浏览器连接隔离的 Rust 后台测试桌面页面。
+上面的测试包含两个并行的一分钟无人值守场景，分别检查目标自主推进和可靠性复查。macOS 还会模拟回执写入后、对话保存前的服务崩溃。安装 Chrome 和 Playwright 后，执行 `cargo build --locked --manifest-path src-tauri/Cargo.toml --bin mixwork --example test_provider`，再执行 `node --test tests/goals.e2e.mjs tests/team.e2e.mjs tests/learning.e2e.mjs tests/skills.e2e.mjs tests/organization.e2e.mjs tests/artifacts.e2e.mjs tests/memory.e2e.mjs tests/watch.e2e.mjs tests/channels.e2e.mjs tests/channel-input.e2e.mjs tests/discovery.e2e.mjs tests/priority.e2e.mjs tests/lookup.e2e.mjs tests/repair.e2e.mjs tests/provider-management.e2e.mjs tests/attachments.e2e.mjs tests/journey.e2e.mjs`，可用浏览器连接隔离的 Rust 后台测试桌面页面。
 
 ## 网页验证与设计
 

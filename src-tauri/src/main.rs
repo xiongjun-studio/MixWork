@@ -84,6 +84,19 @@ fn main() {
     unsafe {
         libc::umask(0o077);
     }
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mixwork-providers")) {
+        match providers::file::cli() {
+            Ok(value) => println!("{value}"),
+            Err(err) => {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"ok":false,"error":err.to_string()})
+                );
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--mixwork-service")) {
         if let Err(err) = service::entry() {
             eprintln!("{err}");

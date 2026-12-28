@@ -25,8 +25,11 @@ async function until(read,ready){
 
 async function withService(dir,binary,version,check){
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('MIXWORK_')))
+  const providers=join(dir,'fixture.json')
+  await writeFile(providers,JSON.stringify([{id:'offline',label:'离线测试服务',
+    command:resolve(process.env.MIXWORK_TEST_PROVIDER||'src-tauri/target/debug/examples/test_provider'),args:[]}]))
   const child=spawn(binary,['--mixwork-service'],{stdio:'inherit',env:{
-    ...env,MIXWORK_DATA:dir,MIXWORK_SEED:'0',MIXWORK_DESKTOP_DOWNLOADS:dir
+    ...env,MIXWORK_PROVIDERS_FILE:providers,MIXWORK_DATA:dir,MIXWORK_SEED:'0',MIXWORK_DESKTOP_DOWNLOADS:dir
   }})
   const closed=once(child,'close')
   let sub,completed=false
@@ -104,7 +107,7 @@ test(`v0.${version} → current → v0.${version} retains original storage and c
       await call({op:'artifact_change',id:chat,revision,change:{action:'lock',key:'answer',value:true}})
       await writeFile(file,'待交接 A17')
       goal=(await call({op:'goal_create',spec:{target:'持续核对交接记录',criterion:'查重',
-        source:'file',file,provider:'preview',period:60,hours:1,budget:5,nonce:'old-goal'}})).id
+        source:'file',file,provider:'offline',period:60,hours:1,budget:5,nonce:'old-goal'}})).id
       await pause(call,1)
       const data=await snapshot(call)
       assert.equal(data.entries[0].value,value)

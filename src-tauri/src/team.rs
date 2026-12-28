@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+#[cfg(test)]
 mod demo;
 mod formatting;
 mod learning;
@@ -270,11 +271,19 @@ impl Session<'_> {
             title,
             &json!({"stage":stage,"provider":provider,"step":self.calls,"preview":self.demo,"prompt":prompt}),
         )?;
+        let infer = || {
+            self.driver
+                .infer(provider, stage, &prompt)
+                .map(|v| analysis::safe_text(&v))
+        };
+        #[cfg(test)]
         let raw = if self.demo {
             demo::reply(data).to_string()
         } else {
-            analysis::safe_text(&self.driver.infer(provider, stage, &prompt)?)
+            infer()?
         };
+        #[cfg(not(test))]
+        let raw = infer()?;
         ensure!(
             raw.len() <= 131072,
             "单步协作输出超过 128 KiB，已停止本轮。"

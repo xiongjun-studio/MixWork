@@ -1,4 +1,4 @@
-// Run on macOS after cargo build. The browser substitutes only Tauri's JS bridge.
+// Run on macOS after cargo build --bin mixwork --example test_provider. The browser substitutes only Tauri's JS bridge.
 // The local service, queue, SQLite database and CLI process are real and isolated.
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
@@ -27,6 +27,7 @@ async function launch(dir,fixture,review){
     console.error('unauthorized 401')
     process.exitCode=1`)
   const providers=[{id:'fixture',label:'测试分析器',command:process.execPath,args:[script,join(dir,'calls')]}]
+  providers.push({id:'offline',label:'离线测试服务',command:resolve(process.env.MIXWORK_TEST_PROVIDER||'src-tauri/target/debug/examples/test_provider'),args:[]})
   if(review){
     const checker=join(dir,'review.cjs')
     await writeFile(checker,review)
@@ -64,7 +65,7 @@ async function connect(dir){
   }
   throw Error('Service did not start')
 }
-export async function desktop(t,fixture,review,locationBridge){
+export async function desktop(t,fixture,review,locationBridge,{emptyServices=false}={}){
   const dir=await mkdtemp(join(tmpdir(),'mw-desktop-'))
   const child=await launch(dir,fixture,review)
   const closed=once(child,'close')
@@ -87,11 +88,14 @@ export async function desktop(t,fixture,review,locationBridge){
     if(!['index.html','app.js','style.css','icons.svg','mark.svg','landscape.svg','attachments.js','resources.js', 'office.js', 'vendor/fflate/inflate.js', 'vendor/pdfjs/pdf.js', 'vendor/pdfjs/worker.js'].includes(name))return route.abort()
     return route.fulfill({path:resolve('web',name)})
   })
-  await page.exposeFunction('bridge',client.invoke)
+  await page.exposeFunction('bridge',request=>{
+    if(emptyServices&&request.op==='providers')return []
+    return client.invoke(request)
+  })
   await page.exposeFunction('locationBridge',(name,args)=>locationBridge?.(name,args,dir)??(name==='location_status'?{home:dir,active:dir,epoch:0}:null))
   await page.addInitScript(()=>{
     // Do not implicitly use a paid service installed on the test machine.
-    if(localStorage.getItem('mixwork-model')===null)localStorage.setItem('mixwork-model','preview')
+    if(localStorage.getItem('mixwork-model')===null)localStorage.setItem('mixwork-model','offline')
     window.__TAURI__={
       core:{invoke:(name,args)=>name==='workspace'?window.bridge(args.request):name.startsWith('location_')?window.locationBridge(name,args):Promise.resolve()},
       event:{listen:async(_,cb)=>{window.emitChange=cb;return ()=>{}}}

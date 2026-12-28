@@ -685,7 +685,7 @@ mod tests {
             criterion: "".into(),
             source: "manual".into(),
             file: "".into(),
-            provider: "preview".into(),
+            provider: "test-local".into(),
             reviewer: None,
             period: 1,
             hours: 1,

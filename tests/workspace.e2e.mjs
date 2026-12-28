@@ -56,7 +56,9 @@ async function fixture(t) {
     import { readFileSync } from 'node:fs';
     const {input, history} = JSON.parse(readFileSync(0, 'utf8').trim().split('\\n').at(-1));
     const replies = ${JSON.stringify(replies)};
-    if (input === ${JSON.stringify(slow)}) {
+    if(input.includes('Invoice WEB-039')) {
+      console.log('已读取 WEB-039');
+    } else if (input === ${JSON.stringify(slow)}) {
       // Stay in flight until the user presses Cancel.
       setTimeout(() => process.exit(2), 30000);
     } else {
@@ -321,7 +323,8 @@ test('web chat reads a PDF locally under CSP, sends only text, and keeps attachm
     outside.push(route.request().url());return route.abort()
   })
   await page.goto(base)
-  await page.selectOption('[data-model]','preview')
+  assert.equal(await page.locator('[data-model] option[value=preview]').count(),0)
+  await page.selectOption('[data-model]','fixture')
   await page.setInputFiles('.composer [type=file]',{name:'invoice.pdf',mimeType:'application/pdf',buffer})
   await page.click('[data-file-prompt="0"]')
   await page.click('.composer .send')

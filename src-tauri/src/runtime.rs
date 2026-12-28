@@ -75,9 +75,6 @@ pub enum Request {
         rules: crate::store::artifacts::Rules,
         existing: bool,
     },
-    SkillDemo {
-        nonce: String,
-    },
     SkillStop {
         id: String,
         provider: String,
@@ -221,7 +218,8 @@ fn validate_providers(
 fn provider_list(catalog: &Catalog) -> Vec<Value> {
     let mut options = providers::list_providers();
     catalog.extend(&mut options);
-    options.push(json!({"id":"preview","label":"本地演示","available":true,"detail":"本地规则整理，不调用模型"}));
+    #[cfg(test)]
+    options.push(json!({"id":"test-local","available":true}));
     options
 }
 
@@ -381,11 +379,6 @@ impl Workspace {
                     .with_context(|| format!("已保存 {name}，但未能写入导出记录"))?;
                 (self.changed)();
                 return Ok(json!({"file":name,"local":local}));
-            }
-            SkillDemo { nonce } => {
-                let id = self.lock().db.skill_demo(&nonce)?;
-                self.ready.notify_one();
-                id
             }
             SkillStop {
                 id,
@@ -645,6 +638,10 @@ impl Workspace {
     }
 
     fn run(&self, r: &Run, cancel: &AtomicBool, raw: &mut Option<String>) -> Result<Value> {
+        ensure!(
+            r.provider != "preview",
+            "旧版演示已停止，请手动选择模型服务。"
+        );
         let context = self.lock().db.team_context(r)?;
         if let Some(data) = context {
             let driver = TeamDriver {
@@ -658,26 +655,9 @@ impl Workspace {
             return Ok(answer);
         }
         let (history, omitted, knowledge) = self.lock().db.prompt_material(r)?;
-        if r.provider == "preview" {
-            let mut answer = analysis::local_preview(&r.input, &history);
-            if !knowledge.is_empty() {
-                let records = knowledge
-                    .iter()
-                    .map(|x| {
-                        format!(
-                            "{} · {}",
-                            x["subject"].as_str().unwrap(),
-                            x["value"].as_str().unwrap()
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                answer["body"] = json!(format!(
-                    "{}\n\n本轮有效记忆\n{records}",
-                    answer["body"].as_str().unwrap_or_default()
-                ));
-            }
-            return Ok(answer);
+        #[cfg(test)]
+        if r.provider == "test-local" {
+            return Ok(analysis::local_preview(&r.input, &history));
         }
         let prompt = analysis::build_prompt(&r.input, &history, omitted, &knowledge);
         self.lock()
@@ -1082,7 +1062,7 @@ mod tests {
     fn send(w: &Workspace, n: usize) -> Result<String> {
         let value = w.dispatch(serde_json::from_value(json!({
             "op":"submit","input":format!("长期目标 {n}"),"item":null,
-            "provider":"preview","nonce":n.to_string()
+            "provider":"test-local","nonce":n.to_string()
         }))?)?;
         Ok(value["id"].as_str().unwrap().to_string())
     }

@@ -2,9 +2,109 @@
 
 已有命令能从标准输入读取提示词、把完整答复写到标准输出时，可直接选「纯文本」。要让 CLI 按调用阶段处理请求、报告进度和区分认证失败等问题，可选择 `mixwork.provider/v1`。两种方式都支持返回结构化答复。
 
+## 通过配置文件添加
+
+可以把下面这段话交给有本机文件访问权限的 AI。将方括号里的内容换成你认可的安装位置或包名。
+
+> 请按 MixWork 仓库的 docs/Provider-v1.md 和 schemas/mixwork.providers.v1.schema.json 接入 [指定的 CLI]。只分析这个可信程序的说明、包入口和非交互用法，确认它支持只读调用、从 stdin 读请求并向 stdout 返回最终回复。不要猜启动参数，不要读取或写入密钥，不要调用模型。无法确认时只报告缺少的条件。确认兼容后生成单项 JSON 数组，显式填 structured=false 和 enabled=true。用本机 MixWork 的 --mixwork-providers path 确认目标文件，再依次用 check -、add、check 校验、追加和核对。遇到冲突停止，保留原配置。最后报告文件路径、服务 ID 和选用步骤。
+
+在「运行设置 → 管理模型服务 → 通过配置文件添加」可核对实际路径。保存后回到「运行设置」，点「刷新服务」，选中新服务即可。首次验证请用不含敏感信息的普通对话。
+
+| 系统 | 默认文件 |
+| --- | --- |
+| macOS | `~/.mixwork/providers.json` |
+| Windows | `%USERPROFILE%\.mixwork\providers.json` |
+
+文件由当前用户的各工作目录共用。若启动时设置了非空的 `MIXWORK_PROVIDERS_FILE`，只读取它指向的文件。终端和从图标打开的应用可能使用不同的环境，请核对路径。修改环境变量后需重启后台。应用不会从项目目录自动查找配置。
+
+### 配置格式
+
+[配置文件 Schema](../schemas/mixwork.providers.v1.schema.json) · [Windows Node.js 模板](../examples/providers.json)（默认停用，替换路径后将 `enabled` 改为 `true`）。以下是 macOS 写法，假定脚本默认支持非交互问答。
+
+```json
+[
+  {
+    "id": "inhouse-cli",
+    "label": "内部助手",
+    "command": "/opt/homebrew/bin/node",
+    "args": ["/Users/me/My AI/cli.mjs"],
+    "protocol": "text",
+    "structured": false,
+    "enabled": true,
+    "timeoutSeconds": 120
+  }
+]
+```
+
+使用 UTF-8 JSON 数组，最多 32 项、64 KiB。不要添加注释、额外字段或在数组内放入 `$schema`。文件只保存启动设置，账号登录由 CLI 维护。
+
+| 字段 | 约定 |
+| --- | --- |
+| `id` | 必填，唯一且稳定，匹配 `^[a-z][a-z0-9_-]{0,39}$`。保留 `claude`、`codex`、`demo`、`preview`、`providers-file`。 |
+| `label` | 必填，唯一的显示名称，最多 64 个 UTF-16 单元，首尾无空白，避开内置名称。 |
+| `command` | 必填，可执行文件绝对路径，最长 4096 字节。Windows 使用 .exe。 |
+| `args` | 默认 `[]`。最多 32 个非空字符串，每项最多 2048 字节。每个参数单独传递，不拼接 shell 命令或提示词，不放令牌。 |
+| `protocol` | 默认 `text`。仅当实现下文请求和事件协议时使用 `mixwork.provider/v1`，仅桌面版支持。 |
+| `structured` | 仅普通对话请显式写 `false`。为兼容旧配置省略时为 `true`。经验证能按不同阶段的要求返回 JSON 后才用于自主协作或长期目标。 |
+| `enabled` | 默认 `true`。设为 `false` 可保留配置并停用。 |
+| `timeoutSeconds` | 可选，1–900 的整数。省略时沿用 `MIXWORK_CLI_TIMEOUT_MS`，未设置时为 120 秒。 |
+
+### 校验和追加
+
+以下命令适用于已支持 `--mixwork-providers` 的桌面构建。`new.json` 仅包含本次要新增的条目。也可直接编辑正式文件，保存前先用 `check 文件路径` 检查完整候选文件。
+
+```sh
+# macOS，按实际安装位置调整
+mw="/Applications/MixWork.app/Contents/MacOS/MixWork"
+"$mw" --mixwork-providers path
+"$mw" --mixwork-providers check - < new.json &&
+  "$mw" --mixwork-providers add < new.json &&
+  "$mw" --mixwork-providers check
+```
+
+Windows 和 macOS 均可通过 Node.js 管道调用。将以下代码保存为 `register.mjs`，用 `node register.mjs "MixWork.exe 的完整路径" new.json` 运行。macOS 传入应用包内的二进制路径。
+
+```js
+import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+const [exe, file] = process.argv.slice(2)
+const rows = readFileSync(file)
+function run(args, input = '') {
+  const p = spawnSync(exe, ['--mixwork-providers', ...args], { input, encoding: 'utf8' })
+  if (p.error) throw p.error
+  if (p.status !== 0 || !JSON.parse(p.stdout).ok) throw new Error(p.stderr || '调用失败')
+  console.log(p.stdout.trim())
+}
+run(['path'])
+run(['check', '-'], rows)
+run(['add'], rows)
+run(['check'])
+```
+
+- `path` 返回实际文件路径。`check` 检查正式文件，附加文件路径可只检查候选文件，`-` 表示从标准输入读取。校验覆盖字段、重复项及已启用程序的可执行性。使用 `node` 或 `node.exe` 时，第一个参数必须是已存在的入口脚本绝对路径。不要单独启动 Node，它可能把提示词当成代码执行。
+- `add` 从标准输入读取非空数组，首次创建文件，后续合并写入。相同配置重复提交会跳过。同一 ID 的配置不同、名称冲突或原文件损坏时整批拒绝。成功返回 `{"ok":true,"path":"…","added":["inhouse-cli"],"count":1}`。失败向标准错误写 JSON 并返回退出码 1。
+- 以上命令不会启动被接入的程序。通过校验只说明配置符合要求，登录、模型能力和数据去向仍需另行确认。刷新服务不会主动切到新服务。
+- 如需更改或停用，在文件中修改对应条目。后台会在后续调用时重新读取配置，已有任务可能绑定了服务 ID。请先暂停相关任务，更换程序或服务提供方时使用新 ID。只允许可信的人或工具写入该文件。
+
+## 选择 Windows 可执行文件或 Node.js 脚本
+
+打开「运行设置 → 管理模型服务 → 添加 CLI」，按实际启动方式填写。每个启动参数单独一行，带空格的路径也不加引号。
+
+| 现有程序 | CLI 可执行文件 | 启动参数 |
+| --- | --- | --- |
+| 打包为独立程序 | 选择自己的 `.exe` | 默认就从标准输入读取时留空，否则填程序支持的非交互参数 |
+| Node.js 脚本 | 选择 `node.exe`，macOS 选择 `node` | 第一行是入口脚本的绝对路径，例如 `D:\My CLI\main.mjs`，其他参数逐行追加 |
+| npm 安装的命令 | 找到包中 `bin` 对应的入口脚本，按上一行配置 | Windows 的 `.cmd`、`.ps1` 启动包装文件不能直接选作 `.exe` |
+
+可用 `node -p "process.execPath"` 确认 Node.js 的实际路径。只选择运行时还不足以启动脚本。MixWork 使用独立工作目录，请不要依赖当前目录寻找入口文件。
+
+每次调用需要在没有交互终端的情况下读完标准输入，把答复写到标准输出并以退出码 0 结束。启动后等待按键、进入聊天界面、只接受命令行参数作为提问，或输出自定义流式事件的 CLI，需要使用其批处理模式或增加适配脚本。不要在启动参数里填密钥。
+
+普通问答先选「纯文本」。仅返回文字的程序取消勾选「模型支持按提示返回结构化 JSON」，连接测试应只输出 `OK`。勾选后，测试应只输出 `{"ok":true}`，长期目标还需按每一阶段的提示返回相应的 JSON。保存后点「测试」，通过后点「选用」。只有实现下文事件格式时才选择 `mixwork.provider/v1`。
+
 ## 先验证本机调用
 
-仓库附带[离线示例](../examples/provider-v1.mjs)。它使用 Node.js 24 或更新版本，返回固定结果，无需安装依赖、登录或调用模型。请用演示对话验证，避免将示例当作真实分析或复核服务。
+仓库附带[离线示例](../examples/provider-v1.mjs)。它使用 Node.js 24 或更新版本，返回固定结果，无需安装依赖、登录或调用模型。请用不含敏感信息的新对话验证，避免将示例当作真实分析或复核服务。
 
 在项目根目录运行以下命令。输出的两行分别是 Node 可执行文件和示例脚本的绝对路径。
 
@@ -84,4 +184,4 @@ MixWork 每次启动一个进程，通过标准输入写一行 UTF-8 JSON 后关
 
 每个数据目录可管理 32 个服务。每项最多 32 个参数，单个参数最多 2048 字节。超时按进程计，默认 120 秒。并发限制按登记的标识计算，多个实例指向同一网关时不会自动合并额度。服务位置由人填写，不会限制程序的网络访问。授权核对路径和参数，未锁定可执行文件、脚本或后端模型的内容。升级或更换文件后请重新测试。
 
-服务设置以及测试状态保存在本机 `model-services.sqlite`。历史表记录服务标识、时间、动作和版本。请保护该文件及备份。通过桌面管理页维护这些设置。已有 `MIXWORK_PROVIDERS_FILE` 仍从原文件加载，桌面端支持在条目中声明 `"protocol": "mixwork.provider/v1"`。
+通过界面添加的服务设置及测试状态保存在本机 `model-services.sqlite`，历史表记录服务标识、时间、动作和版本。请保护该文件及备份。通过配置文件添加的服务只在文件中维护，需单独备份。

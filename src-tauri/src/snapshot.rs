@@ -414,7 +414,7 @@ mod tests {
         Connection::open(&db)?.execute_batch("CREATE TABLE unrelated(value INTEGER)")?;
         assert!(copy_workspace(&source, &target, Mode::Backup).is_err());
         let mut store = Store::open(&db, false)?;
-        store.submit(None, "测试", "preview", "run")?;
+        store.submit(None, "测试", "test-local", "run")?;
         assert!(copy_workspace(&source, &target, Mode::Backup).is_err());
         assert!(!target.exists());
         Ok(())

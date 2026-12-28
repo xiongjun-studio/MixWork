@@ -1,5 +1,6 @@
 //! Local CLI adapters. Task requests can only reference registered IDs.
 pub mod catalog;
+pub mod file;
 mod wire;
 use anyhow::{anyhow, bail, ensure, Result};
 use regex::RegexSet;
@@ -23,7 +24,8 @@ const LIMIT: usize = 2 * 1024 * 1024;
 const POLL: Duration = Duration::from_millis(30);
 type Notify<'a> = dyn FnMut(&str, &str) + 'a;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Provider {
     id: String,
     label: String,
@@ -32,6 +34,20 @@ struct Provider {
     protocol: catalog::Protocol,
     #[serde(default)]
     args: Vec<String>,
+    #[serde(default = "yes")]
+    structured: bool,
+    #[serde(default = "yes")]
+    enabled: bool,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "file::timeout"
+    )]
+    timeout_seconds: Option<u16>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn builtins() -> Vec<Provider> {
@@ -97,6 +113,9 @@ fn builtins() -> Vec<Provider> {
             label: "Codex CLI".into(),
             command: "codex".into(),
             args: codex,
+            structured: true,
+            enabled: true,
+            timeout_seconds: None,
         },
         Provider {
             protocol: Default::default(),
@@ -104,49 +123,20 @@ fn builtins() -> Vec<Provider> {
             label: "Claude Code".into(),
             command: "claude".into(),
             args: claude,
+            structured: true,
+            enabled: true,
+            timeout_seconds: None,
         },
     ]
 }
 
-fn custom_providers(file: &Path) -> Result<Vec<Provider>> {
-    let meta = fs::metadata(file)?;
-    ensure!(meta.is_file() && meta.len() <= 65536);
-    let mut bytes = Vec::new();
-    fs::File::open(file)?.take(65537).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= 65536);
-    let entries: Vec<Provider> = serde_json::from_slice(&bytes)?;
-    ensure!(entries.len() <= 32);
-    let mut ids = HashSet::from(["codex", "claude", "preview", "demo", "providers-file"]);
-    for p in &entries {
-        ensure!(
-            p.id.starts_with(|c: char| c.is_ascii_lowercase())
-                && p.id.len() <= 40
-                && p.id.bytes().all(|b| b.is_ascii_lowercase()
-                    || b.is_ascii_digit()
-                    || b == b'-'
-                    || b == b'_')
-                && ids.insert(&p.id)
-        );
-        ensure!(
-            !p.label.trim().is_empty()
-                && p.label.encode_utf16().count() <= 64
-                && !p.label.chars().any(|c| c < ' ')
-        );
-        ensure!(p.command.is_absolute() && !p.command.to_string_lossy().contains('\0'));
-        ensure!(p.args.iter().all(|arg| !arg.contains('\0')));
-    }
-    Ok(entries)
-}
-
-fn registry() -> (Vec<Provider>, bool) {
+fn registry() -> (Vec<Provider>, Option<String>) {
     let mut entries = builtins();
-    if let Some(path) = env::var_os("MIXWORK_PROVIDERS_FILE").filter(|p| !p.is_empty()) {
-        match custom_providers(Path::new(&path)) {
-            Ok(extra) => entries.extend(extra),
-            Err(_) => return (entries, true),
-        }
+    match file::configured() {
+        Ok(extra) => entries.extend(extra),
+        Err(e) => return (entries, Some(e.to_string())),
     }
-    (entries, false)
+    (entries, None)
 }
 
 fn search_path() -> Vec<PathBuf> {
@@ -204,6 +194,30 @@ fn search_path() -> Vec<PathBuf> {
     let mut seen = HashSet::new();
     paths.retain(|path| path.is_absolute() && seen.insert(path.clone()));
     paths
+}
+
+fn is_node(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|s| s.eq_ignore_ascii_case("node") || s.eq_ignore_ascii_case("node.exe"))
+}
+
+// A bare Node process treats stdin as JavaScript, not as the user's prompt.
+// File registrations always use a script. Preserve explicit inline code in
+// older, manually approved desktop entries.
+fn check_entry(command: &Path, args: &[String], managed: bool) -> Result<()> {
+    if !is_node(command) {
+        return Ok(());
+    }
+    if managed && matches!(args, [flag, _, ..] if flag == "-e" || flag == "--eval") {
+        return Ok(());
+    }
+    ensure!(
+        args.first()
+            .map(Path::new)
+            .is_some_and(|p| p.is_absolute() && p.is_file()),
+        "请在第一个参数填写已存在的 Node.js 入口脚本绝对路径。"
+    );
+    Ok(())
 }
 
 fn executable(path: &Path) -> bool {
@@ -282,17 +296,25 @@ pub fn list_providers() -> Vec<Value> {
     let mut options: Vec<_> = entries
         .into_iter()
         .map(|p| {
-            let available = resolve_program(&p, &paths).is_some();
-            let detail = if available {
-                "已检测到命令，登录状态未验证"
+            let from_file = !matches!(p.id.as_str(), "claude"|"codex");
+            let entry = check_entry(&p.command, &p.args, false);
+            let available = p.enabled && entry.is_ok() && resolve_program(&p, &paths).is_some();
+            let detail = if !p.enabled {
+                "已停用".to_owned()
+            } else if let Err(e) = entry {
+                e.to_string()
+            } else if available {
+                "已检测到命令，登录状态未验证".to_owned()
             } else {
-                "未检测到可执行命令"
+                "未检测到可执行命令".to_owned()
             };
-            json!({"id":p.id, "label":p.label, "available":available, "detail":detail})
+            json!({"id":p.id, "label":p.label, "available":available, "detail":detail, "fromFile":from_file,"enabled":p.enabled,"structured":p.structured})
         })
         .collect();
-    if invalid {
-        options.push(json!({"id":"providers-file","label":"第三方 CLI","available":false,"detail":"配置不可读或格式不正确"}));
+    if let Some(reason) = invalid {
+        options.push(
+            json!({"id":"providers-file","label":"服务配置文件","available":false,"detail":reason}),
+        );
     }
     options
 }
@@ -783,10 +805,14 @@ pub fn run_provider(
             command: s.command.clone(),
             args: s.args.clone(),
             protocol: s.protocol,
+            structured: s.structured,
+            enabled: true,
+            timeout_seconds: Some(s.timeout_seconds),
         }),
         None => registry().0.into_iter().find(|p| p.id == provider),
     };
     let (spec, program) = selected
+        .filter(|p| p.enabled && (stage == "chat" || stage == "probe" || p.structured))
         .and_then(|p| resolve_program(&p, &paths).map(|exe| (p, exe)))
         .ok_or_else(|| {
             DeliveryIssue(
@@ -794,6 +820,8 @@ pub fn run_provider(
                 "未找到所选 CLI，请检查安装及应用进程的 PATH。".into(),
             )
         })?;
+    check_entry(&spec.command, &spec.args, managed.is_some())
+        .map_err(|e| DeliveryIssue("not_started", e.to_string()))?;
     let cwd = storage.scratch()?;
     let mut cmd = command(&spec, &program, cwd.path(), &paths)?;
     if spec.id == "claude" {
@@ -815,7 +843,9 @@ pub fn run_provider(
         .filter(|n| *n > 0)
         .unwrap_or(120000)
         .min(900000);
-    let timeout = managed.map_or(timeout, |s| u64::from(s.timeout_seconds) * 1000);
+    let timeout = spec
+        .timeout_seconds
+        .map_or(timeout, |s| u64::from(s) * 1000);
     let timeout = if stage == "probe" {
         timeout.min(30_000)
     } else {
@@ -848,7 +878,7 @@ mod tests {
         let path = dir.path().join("providers.json");
         let row = json!({"id":"example","label":"示例","command":dir.path().join("program.exe")});
         fs::write(&path, json!([row]).to_string()).unwrap();
-        assert_eq!(custom_providers(&path).unwrap()[0].id, "example");
+        assert_eq!(file::read(&path).unwrap()[0].id, "example");
         for bad in [
             json!([row, row]),
             json!([{"id":"codex","label":"重复","command":dir.path()}]),
@@ -856,7 +886,7 @@ mod tests {
             json!([{"id":"example","label":"参数","command":dir.path(),"args":[1]}]),
         ] {
             fs::write(&path, bad.to_string()).unwrap();
-            assert!(custom_providers(&path).is_err());
+            assert!(file::read(&path).is_err());
         }
     }
 
@@ -1033,6 +1063,9 @@ mod tests {
         // Canonical cwd handles the /var -> /private/var symlink on macOS.
         let cwd = dir.path().canonicalize().unwrap();
         let p = Provider {
+            enabled: true,
+            structured: true,
+            timeout_seconds: None,
             protocol: Default::default(),
             id: "example".into(),
             label: "示例".into(),
@@ -1062,6 +1095,9 @@ mod tests {
     fn overloaded_hung_and_cancelled_commands_stop() {
         let dir = tempfile::tempdir().unwrap();
         let p = Provider {
+            enabled: true,
+            structured: true,
+            timeout_seconds: None,
             protocol: Default::default(),
             id: "example".into(),
             label: "示例".into(),

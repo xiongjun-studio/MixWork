@@ -140,7 +140,8 @@ test('goal carries its explicit reviewer through pause, stops on review failure 
 test('unauthorized services, invalid reserve tasks and changed consent on a duplicate nonce are rejected',opts,async t=>{
   const {client,dir,page}=await desktop(t,primary,secondary)
   const request={op:'submit',nonce:'one',input:'同一输入',provider:'fixture',reviewer:'second',collaborate:true}
-  for(const override of [{provider:'preview'},{reviewer:'preview'},{reviewer:'fixture'},{reviewer:'missing'},{collaborate:false}]){
+  await assert.rejects(client.invoke({...request,provider:'preview'}),/不可用/)
+  for(const override of [{reviewer:'preview'},{reviewer:'fixture'},{reviewer:'missing'},{collaborate:false}]){
     await assert.rejects(client.invoke({...request,...override}),/交叉复核/)
   }
   const {id}=await client.invoke(request)
@@ -161,12 +162,12 @@ test('unauthorized services, invalid reserve tasks and changed consent on a dupl
 
 test('local example shows a standby member joining only when evidence conflicts',opts,async t=>{
   const {page,client,errors}=await desktop(t)
-  await page.selectOption('[data-model]','preview')
+  await page.selectOption('[data-model]','offline')
   const cards=page.locator('.team-card')
   for(const [i,input] of ['群里重复提醒，请复核签收记录。','改派后群里仍有重复提醒，签收记录前后矛盾。'].entries()){
     await page.fill('.composer textarea',input)
     await page.click('.team-toggle')
-    assert.equal(await page.locator('#teamReviewer').count(),0)
+    assert.equal(await page.inputValue('#teamReviewer'),'')
     await page.click('.send')
     await cards.nth(i).waitFor()
   }
@@ -176,7 +177,7 @@ test('local example shows a standby member joining only when evidence conflicts'
   assert.equal(two.organization.activated,true)
   assert.equal(two.reports[1].task.key,'反例复查')
   assert.deepEqual(two.voters,['打扰来源'])
-  assert.equal(two.calls,0)
+  assert.equal(two.calls,5)
   assert.equal(two.roster[0].status,'retained')
   assert.equal(two.roster[1].status,'trial')
   await cards.last().locator('summary').click()

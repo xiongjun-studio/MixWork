@@ -125,7 +125,7 @@ test('PDF text and slide extraction, drag, paste, duplicate, overlong text, fail
 
 test('pasted screenshot is normalized before desktop OCR and only reviewed text goes to the chat',opts,async t=>{
   const {page,client,errors}=await desktop(t)
-  await page.selectOption('[data-model]','preview')
+  await page.selectOption('[data-model]','offline')
   await page.evaluate(async()=>{
     const old=window.__TAURI__.core.invoke
     window.__TAURI__.core.invoke=(command,args)=>{

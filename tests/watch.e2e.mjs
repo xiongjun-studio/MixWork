@@ -25,7 +25,7 @@ test('desktop watch groups login failures, records resolution, and never resends
   await page.click('.send')
   await page.waitForSelector('.notice.failed')
   await client.invoke({op:'submit',provider:'fixture',input:'分析交接记录',nonce:'another'})
-  await client.invoke({op:'submit',provider:'preview',input:'核对上次讨论的结论',nonce:'success'})
+  await client.invoke({op:'submit',provider:'offline',input:'核对上次讨论的结论',nonce:'success'})
   await watch.getByText('2 待处理').waitFor()
   await watch.click()
   await page.getByText('测试分析器 · 需要登录').waitFor()

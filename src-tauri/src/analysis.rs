@@ -270,6 +270,7 @@ pub fn parse_result(text: &str) -> Result<Value> {
     }))
 }
 
+#[cfg(test)]
 pub fn local_preview(input: &str, history: &[Value]) -> Value {
     let idea = clean(input);
     let shown = if idea.chars().count() > 600 {

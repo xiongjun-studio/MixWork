@@ -1,6 +1,6 @@
 [package]
 name = "mixwork"
-version = "0.20.1"
+version = "0.20.2"
 description = "MixWork desktop workspace"
 authors = ["MixWork"]
 edition = "2021"

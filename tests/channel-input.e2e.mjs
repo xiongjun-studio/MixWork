@@ -8,7 +8,7 @@ import {desktop} from './desktop-fixture.mjs'
 
 test('local input command accepts only scoped snapshots and returns a stable receipt',{skip:process.platform==='win32',timeout:30000},async t=>{
   const {client,dir}=await desktop(t)
-  const {id}=await client.invoke({op:'goal_create',spec:{target:'统计未签收记录',criterion:'查重',source:'manual',file:'',provider:'preview',period:60,hours:1,budget:5,nonce:'inbox'}})
+  const {id}=await client.invoke({op:'goal_create',spec:{target:'统计未签收记录',criterion:'查重',source:'manual',file:'',provider:'offline',period:60,hours:1,budget:5,nonce:'inbox'}})
   const current=()=>client.invoke({op:'channels',id})
   async function settled(rounds){
     for(let i=0;i<240;i++){

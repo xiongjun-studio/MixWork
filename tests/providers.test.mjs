@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile, access } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { listProviders, runProvider } from '../lib/providers.mjs';
@@ -8,12 +8,13 @@ import { listProviders, runProvider } from '../lib/providers.mjs';
 // PATH never contains the installed model CLIs in these tests.
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'mixwork-provider-test-'));
-  for (const key of ['PATH', 'CLAUDE_CONFIG_DIR', 'MIXWORK_CLAUDE_EFFORT', 'MIXWORK_PROVIDERS_FILE', 'MIXWORK_CLI_TIMEOUT_MS']) {
+  for (const key of ['HOME', 'USERPROFILE', 'PATH', 'CLAUDE_CONFIG_DIR', 'MIXWORK_CLAUDE_EFFORT', 'MIXWORK_PROVIDERS_FILE', 'MIXWORK_CLI_TIMEOUT_MS']) {
     const prior = process.env[key];
     delete process.env[key];
     t.after(() => prior == null ? delete process.env[key] : process.env[key] = prior);
   }
   process.env.PATH = dir;
+  process.env.HOME = process.env.USERPROFILE = dir;
   process.env.CLAUDE_CONFIG_DIR = dir;
   t.after(() => rm(dir, { recursive: true, force: true }));
   return {
@@ -178,4 +179,37 @@ test('Claude effort is opt-in, validated, and separate from the model setting', 
   assert.equal(await run(), 'low');
   process.env.MIXWORK_CLAUDE_EFFORT = '--tools';
   await assert.rejects(run(), /MIXWORK_CLAUDE_EFFORT/);
+});
+
+test('user configuration loads without an environment override and limits web access', async t => {
+  const f = await fixture(t);
+  const command = await f.cli('local-cli', 'process.stdout.write(input)');
+  const cli = { id:'internal', label:'内部', command, args:['private-value'], structured:false };
+  await mkdir(join(f.dir, '.mixwork'));
+  await writeFile(join(f.dir, '.mixwork', 'providers.json'), JSON.stringify([
+    cli, {...cli,id:'off',label:'停用',enabled:false},
+    {...cli,id:'desktop',label:'桌面',protocol:'mixwork.provider/v1'}
+  ]));
+  const models = (await listProviders()).slice(2);
+  assert.deepEqual(models.map(m=>m.available), [true,false,false]);
+  assert.ok(models.every(m=>m.fromFile && !m.structured));
+  assert.ok(!JSON.stringify(models).includes(command));
+  assert.doesNotMatch(JSON.stringify(models), /private-value/);
+  assert.equal(await runProvider({provider:'internal',prompt:'你好'}),'你好');
+  for (const provider of ['off','desktop']) {
+    await assert.rejects(runProvider({provider,prompt:'x'}), /已停用或需要桌面版/);
+  }
+  await f.configure([{...cli,timeoutSeconds:0}]);
+  const broken = await listProviders();
+  assert.deepEqual(broken.slice(2).map(m=>m.id), ['providers-file']);
+  assert.doesNotMatch(JSON.stringify(broken), /private-value/);
+});
+
+test('a bare Node runtime cannot consume a chat as JavaScript', async t => {
+  const f = await fixture(t);
+  for (const args of [[], ['-'], ['relative.js'], [join(f.dir,'missing.js')]]) {
+    await f.configure([{id:'node-cli', label:'Node', command:process.execPath, args}]);
+    assert.equal((await listProviders()).at(-1).available,false);
+    await assert.rejects(runProvider({provider:'node-cli',prompt:'hello'}), /Node.js/);
+  }
 });

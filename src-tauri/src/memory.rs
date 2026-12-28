@@ -755,7 +755,7 @@ mod tests {
         s.submit_mode(
             id,
             input,
-            "preview",
+            "test-local",
             &Uuid::new_v4().to_string(),
             team,
             None,

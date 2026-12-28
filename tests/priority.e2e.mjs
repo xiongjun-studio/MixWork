@@ -216,7 +216,7 @@ test('home draft becomes a goal only on confirmation and its channels are one cl
   if(process.env.MIXWORK_READER_SHOTS)await page.screenshot({path:process.env.MIXWORK_READER_SHOTS+'/home.png'})
   await action('goal-track')
   assert.equal(await page.locator('#goalTarget').inputValue(),idea)
-  assert.equal(await page.locator('#goalProvider').inputValue(),'preview')
+  assert.equal(await page.locator('#goalProvider').inputValue(),'offline')
   await action('goal-create')
   await page.locator('.goal-result').waitFor()
   const id=page.url().split('#item/')[1]

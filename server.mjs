@@ -5,14 +5,12 @@ import {mkdirSync,readFileSync} from 'node:fs'
 import {resolve} from 'node:path'
 import {Store,fail} from './lib/store.mjs'
 import {channelFor} from './lib/channels.mjs'
-import {localPreview,buildPrompt,parseResult} from './lib/analysis.mjs'
-import {runProvider,listProviders} from './lib/providers.mjs'
+import {buildPrompt,parseResult} from './lib/analysis.mjs'
+import {runProvider,listProviders as providers} from './lib/providers.mjs'
 
 const files={'/':'index.html','/style.css':'style.css','/app.js':'app.js','/icons.svg':'icons.svg','/mark.svg':'mark.svg','/landscape.svg':'landscape.svg'}
 for(const file of ['attachments.js','resources.js', 'office.js', 'vendor/fflate/inflate.js', 'vendor/pdfjs/pdf.js', 'vendor/pdfjs/worker.js'])files["/"+file]=file
 const mime={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml'}
-const demo={id:'preview',label:'本地演示',available:true,detail:'本地规则整理，不调用模型'}
-const providers=async()=>[...(await listProviders()).filter(p=>p.id!=='preview'),demo]
 const safeText=t=>t.replace(/<(think|analysis)>[\s\S]*?(?:<\/\1>|$)/gi,'').trim()
 const root=fileURLToPath(new URL('.',import.meta.url))
 const port=Number(process.env.PORT||4321)
@@ -30,15 +28,11 @@ async function execute(r,controller) {
   }
   try{
     const args={input:r.input,history:store.history(r)}
-    let result
-    if(r.provider===demo.id){
-      result=localPreview(args)
-    }else{
-      const prompt=buildPrompt(args)
-      log({kind:'prompt',title:'准备模型输入',detail:prompt})
-      raw=safeText(await runProvider({provider:r.provider,prompt,signal,onEvent:log}))
-      result=parseResult(raw)
-    }
+    if(r.provider==='preview')throw Error('旧版演示已停止，记录已保留。')
+    const prompt=buildPrompt(args)
+    log({kind:'prompt',title:'准备模型输入',detail:prompt})
+    raw=safeText(await runProvider({provider:r.provider,prompt,signal,onEvent:log}))
+    const result=parseResult(raw)
     if(!signal.aborted)store.tx(()=>store.finish(r,'done','',result,raw))
   }catch(error){
     if(!signal.aborted) store.tx(()=>store.finish(r,'failed',String(error.message).slice(0,2000),null,raw))
@@ -99,7 +93,7 @@ const server=createServer(async (req,res)=>{
       const b=await readJSON(req)
       if(path==='/api/submit'){
         if(b.item!=null&&typeof b.item!=='string')fail('事项编号错误')
-        if(!(await providers()).some(p=>p.id===b.provider&&p.available))fail('此 CLI 不可用，检查设置或选择本地演示')
+        if(!(await providers()).some(p=>p.id===b.provider&&p.available))fail('所选 CLI 不可用，请检查服务配置。')
         const id=channelFor(store,'web').receive(b)
         setImmediate(pump)
         return json({id})

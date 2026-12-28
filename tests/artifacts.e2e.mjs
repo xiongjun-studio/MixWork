@@ -9,7 +9,7 @@ const action=(page,key)=>page.locator('[data-shelf="'+key+'"]').first().click()
 const row=(page,kind)=>page.locator('[data-kind="'+kind+'"]').first()
 const shelfText=(page,text)=>page.locator('.shelf-pane').getByText(text).first().waitFor()
 async function submit(page,text,n){
-  await page.selectOption('[data-model]','preview')
+  await page.selectOption('[data-model]','offline')
   await page.fill('.composer textarea',text)
   await page.click('.team-toggle')
   await page.click('.send')

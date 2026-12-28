@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {desktop} from './desktop-fixture.mjs'
 
 const options={skip:process.platform==='win32',timeout:60000}
-async function submit(page,input,provider='preview'){
+async function submit(page,input,provider='offline'){
   await page.selectOption('[data-model]',provider)
   await page.fill('.composer textarea',input)
   await page.click('.team-toggle')

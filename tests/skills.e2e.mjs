@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {desktop} from './desktop-fixture.mjs'
 
 const opts={skip:process.platform==='win32',timeout:60000}
-async function round(page,client,input,provider='preview'){
+async function round(page,client,input,provider='offline'){
   await page.selectOption('[data-model]',provider)
   const i=await page.locator('.team-card').count()
   await page.fill('.composer textarea',input)
@@ -54,7 +54,7 @@ test('a learned skill is tested blind, revised on a counterexample and can be wi
   await repair.card.locator('summary').click()
   await repair.card.evaluate(el=>el.scrollIntoView({block:'start'}))
   if(process.env.MIXWORK_SKILL_REPAIR)await page.screenshot({path:process.env.MIXWORK_SKILL_REPAIR})
-  await assert.rejects(client.invoke({op:'skill_stop',id,provider:'preview',origin:created.origin,revision}),/已变化/)
+  await assert.rejects(client.invoke({op:'skill_stop',id,provider:'offline',origin:created.origin,revision}),/已变化/)
   await page.click('[data-act="skill-stop"]')
   await page.click('#stopSkill')
   await page.locator('.skill-shelf').waitFor({state:'detached'})
@@ -117,40 +117,23 @@ test('CLI proposals cannot add commands, learn from their own labels, or grant a
   assert.deepEqual(errors,[])
 })
 
-test('one click runs a five-round local exercise without changing the selected provider or drafts',opts,async t=>{
+test('legacy preview is never selected or run after upgrade',opts,async t=>{
   const {page,client,dir,errors}=await desktop(t)
-  await page.selectOption('[data-model]','fixture')
+  await page.evaluate(()=>localStorage.setItem('mixwork-model','preview'))
+  await page.reload()
+  await page.waitForSelector('.composer')
+  assert.equal(await page.inputValue('[data-model]'),'')
+  assert.equal(await page.locator('option[value=preview]').count(),0)
+  assert.ok(!(await client.invoke({op:'providers'})).some(p=>p.id==='preview'))
+  await assert.rejects(client.invoke({op:'submit',provider:'preview',input:'旧请求',nonce:'old'}),/不可用/)
   await page.fill('.composer textarea','尚未发送的私人草稿')
-  await page.click('#rail [data-act=settings]')
-  await page.click('.settings-help summary')
-  await page.click('[data-act=skill-demo]')
-  await page.waitForSelector('.demo-steps button[data-step="4"][aria-pressed=true]')
-  const id=page.url().split('#item/')[1]
-  const {item,events,runs}=await client.invoke({op:'detail',id})
-  assert.equal(item.channel,'skill_demo')
-  assert.equal(item.state,'done')
-  assert.equal(runs.length,5)
-  assert.ok(runs.every(r=>r.provider==='preview'))
-  assert.ok(!JSON.stringify(events).includes('私人草稿'))
-  assert.deepEqual(events.filter(e=>e.kind==='team_round').map(e=>e.detail.skillEvents.at(-1).action),
-    ['created','tested','activated','used','revised'])
+  await page.click('.send')
+  await page.waitForSelector('#panel[open]')
+  assert.equal(await page.locator('[data-act=skill-demo]').count(),0)
+  assert.doesNotMatch(await page.innerText('#panel'),/演示|试跑/)
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('.composer textarea'),'尚未发送的私人草稿')
+  assert.equal((await client.invoke({op:'overview'})).items.length,0)
   await assert.rejects(readFile(join(dir,'calls')),e=>e.code==='ENOENT')
-  await assert.rejects(client.invoke({op:'submit',item:id,provider:'fixture',input:'blocked',nonce:'x'}),/示例/)
-  await page.locator('.team-card[open] [data-act="skill-info"]').first().click()
-  await page.waitForSelector('.skill-entry')
-  if(process.env.MIXWORK_DEMO_SCREENSHOT){
-    await page.evaluate(()=>document.fonts.ready)
-    await page.waitForTimeout(180)
-    await page.screenshot({path:process.env.MIXWORK_DEMO_SCREENSHOT})
-  }
-  for(let i=0;i<5;i++){
-    await page.click('.demo-steps button[data-step="'+i+'"]')
-    assert.equal(await page.locator('.team-card').evaluateAll(els=>els.findIndex(x=>x.open)),i)
-  }
-  await page.click('#library a[href="#home"]')
-  await page.waitForSelector('.welcome')
-  assert.equal(await page.locator('.composer textarea').inputValue(),'尚未发送的私人草稿')
-  assert.equal(await page.locator('select[data-model]').inputValue(),'fixture')
-  assert.equal((await client.invoke({op:'verify'})).ok,true)
   assert.deepEqual(errors,[])
 })

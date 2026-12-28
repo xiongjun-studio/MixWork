@@ -1,3 +1,4 @@
+import {spawnSync} from "node:child_process"
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {join,resolve} from 'node:path'
@@ -95,7 +96,7 @@ test('a chat-only service never silently switches to another service when follow
   assert.equal(await page.inputValue('#goalProvider'),'')
   assert.match(await page.innerText('.goal-method-warning'),/研发助手/)
   assert.equal(await page.isDisabled('[data-act=goal-create]'),true)
-  await page.selectOption('#goalProvider','preview')
+  await page.selectOption('#goalProvider','offline')
   assert.equal(await page.isEnabled('[data-act=goal-create]'),true)
   await page.keyboard.press('Escape')
   assert.equal(await page.inputValue('[data-model]'),id)
@@ -155,4 +156,89 @@ test('bound reviewer, serial task execution and a nonzero exit after result',opt
   await assert.rejects(invoke({op:'provider_remove',revision:3,id:provider}),/绑定/)
   await invoke({op:'goal_control',id,version:doc.goal.version,action:'stop'})
   assert.equal((await invoke({op:'provider_remove',revision:3,id:provider})).entries.length,1)
+})
+
+test('empty service list preserves the draft, then a Node script with spaces can be tested and selected',opts,async t=>{
+  const {page,action,client,dir,errors}=await desktop(t,null,null,null,{emptyServices:true})
+  const script=join(dir,'自研 助手.mjs')
+  await writeFile(script,`
+    import {readFileSync} from 'node:fs'
+    if(process.argv[2]!=='--batch')process.exit(2)
+    const prompt=readFileSync(0,'utf8')
+    if(prompt.includes('仅返回 OK'))console.log('OK')
+    else if(prompt.includes('请帮我整理清单'))console.log('已读取清单')
+    else process.exit(3)
+  `)
+  const draft='请帮我整理清单'
+  await page.fill('.composer textarea',draft)
+  await page.click('.send')
+  await page.waitForSelector('.service-required')
+  assert.match(await page.innerText('.service-required'),/尚无可用服务/)
+  assert.equal((await client.invoke({op:'overview'})).items.length,0)
+  await page.keyboard.press('Escape')
+  await action('goal-track')
+  await page.waitForSelector('.service-required')
+  assert.match(await page.innerText('.service-required'),/结构化 JSON/)
+  await page.keyboard.press('Escape')
+  await page.click('.chat-input [data-act=settings]')
+  await page.click('[data-act=provider-manage]')
+  const click=act=>page.locator('[data-provider-action="'+act+'"]').first().click()
+  await click('add')
+  await page.evaluate(path=>{
+    const core=window.__TAURI__.core,invoke=core.invoke
+    core.invoke=(name,args)=>name==='choose_cli'?Promise.resolve(path):invoke(name,args)
+  },process.execPath)
+  await click('pick')
+  assert.equal(await page.inputValue('#providerCommand'),process.execPath)
+  await page.fill('#providerLabel','清单助手')
+  await page.fill('#providerArgs',script+'\n--batch')
+  await page.uncheck('#providerStructured')
+  await click('save')
+  await click('test')
+  await page.waitForSelector('.provider-health.ok')
+  await click('use')
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('.composer textarea'),draft)
+  assert.equal((await client.invoke({op:'overview'})).items.length,0)
+  await page.click('.send')
+  await page.waitForSelector('.reply')
+  assert.match(await page.innerText('.reply'),/已读取清单/)
+  await page.fill('.composer textarea','下一条草稿')
+  await action('settings')
+  await action('provider-manage')
+  await click('toggle')
+  await page.getByText('已停用',{exact:true}).first().waitFor()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('.chat-input select[data-model]'),'')
+  assert.equal(await page.inputValue('.composer textarea'),'下一条草稿')
+  assert.deepEqual(errors,[])
+})
+
+test('append a Node CLI outside the desktop, refresh and chat without losing the draft',opts,async t=>{
+  const {dir,page,action,client,errors}=await desktop(t)
+  const configFile=join(dir,'providers.json')
+  assert.equal((await client.invoke({op:'provider_catalog'})).configFile,configFile)
+  await page.fill('.composer textarea','验证配置文件')
+  await action('settings')
+  const added=spawnSync(resolve(process.env.MIXWORK_TEST_BINARY||'src-tauri/target/debug/mixwork'),
+    ['--mixwork-providers','add'],{
+      env:{...process.env,MIXWORK_PROVIDERS_FILE:configFile},encoding:'utf8',
+      input:JSON.stringify([{id:'node-file',label:'文件服务',command:process.execPath,
+        args:[example],protocol:'mixwork.provider/v1',structured:false}])
+    })
+  assert.equal(added.status,0,added.stderr)
+  assert.deepEqual(JSON.parse(added.stdout).added,['node-file'])
+  await action('providers-refresh')
+  const radio=page.locator('#panel [data-model][value=node-file]')
+  await radio.waitFor()
+  assert.equal(await radio.isChecked(),false)
+  await radio.check()
+  await page.keyboard.press('Escape')
+  assert.equal(await page.inputValue('.composer textarea'),'验证配置文件')
+  assert.ok(await page.isDisabled('.team-toggle'))
+  await page.click('.send')
+  await page.waitForURL(/#item\//)
+  const chat=await result(client,page.url().split('#item/')[1])
+  assert.match(JSON.stringify(chat),/自研 CLI 离线演示/)
+  assert.deepEqual(errors,[])
 })

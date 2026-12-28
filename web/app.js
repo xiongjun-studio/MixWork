@@ -26,7 +26,7 @@ const filesUI=attachmentUI({page,panel,icon,esc,tip,resizeInput,pending})
 let items=[],models=[],revision=-1,online=true,lastLog=0,navVersion=0,timer
 let view='home',selected=null,detail=null,filter='',query='',archiveFilter='',historySearch='',activity=[],tab='trace'
 let provider=localStorage.getItem('mixwork-model')
-const selectedName=id=>models.find(p=>p.id===id)?.label||id
+const selectedName=id=>!id?'未选择服务':id==='preview'?'旧版演示记录':models.find(p=>p.id===id)?.label||id
 const availableModel=p=>p.available&&p.enabled!==false
 const structuredModel=p=>availableModel(p)&&p.structured!==false
 const canCollaborate=()=>models.some(p=>p.id===provider&&structuredModel(p))
@@ -77,18 +77,19 @@ const goalSource={manual:'仅用你提供的材料',workspace:'本机分析统�
 const duration=h=>h===1?'1 小时':h===24?'24 小时':'7 天'
 const cadence=p=>p>=60?p/60+' 小时':p+' 分钟'
 function reviewerPicker(primary,id){
-  if(!primary||primary==='preview')return ''
-  const others=models.filter(m=>structuredModel(m)&&m.id!==primary&&m.id!=='preview')
+  if(!primary)return ''
+  const others=models.filter(m=>structuredModel(m)&&m.id!==primary)
   if(!others.length)return ''
   return `<label class="reviewer-picker">交叉复核<select id="${id}" aria-label="交叉复核服务"><option value="">关闭 · 仅原服务</option>${others.map(m=>`<option value="${esc(m.id)}">按需使用 ${esc(m.label)}</option>`).join('')}</select></label>`
 }
 const reviewScope=id=>id?`出现待核实的异议、提名分歧、技能冲突或需裁决时，${selectedName(id)} 会收到目标、当前输入、引用材料、相关裁决、成员报告和答复，负责最后一次复核。`:''
-const goalCost=(provider,budget,reviewer)=>provider==='preview'?'本地演示只按规则整理，不会调用 AI。':`最多调用 AI ${budget*6} 次，可能产生费用。自动修正和复核计入每轮 6 次的上限。`+reviewScope(reviewer)
+const goalCost=(provider,budget,reviewer)=>provider==='preview'?'旧版演示已停止，记录已保留。':`最多调用 AI ${budget*6} 次，可能产生费用。自动修正和复核计入每轮 6 次的上限。`+reviewScope(reviewer)
 function recentFiles(){
   const last=detail?.events.findLast(e=>e.kind==='input'&&e.detail.attachments?.files?.length)
   return last?snapshot(last.detail).files:[]
 }
 function goalSetup(follow){
+  if(!models.some(structuredModel))return settings('持续跟进需要支持结构化 JSON 的服务。请先配置并选用服务，草稿会保留。')
   const home=follow&&view==='home',origin=follow&&view==='item'&&detail?.item.state==='done'&&!detail.goal&&
     !detail.item.archived&&detail.item.channel!=='skill_demo'?selected:null
   const scope=home?'home':origin
@@ -110,7 +111,7 @@ function goalSetup(follow){
     ${files.length?`<fieldset class="handoff-files"><legend>带上哪些附件？<span id="goalFileCount" role="status"></span></legend>
       ${files.map((f,n)=>`<label><input type="checkbox" data-snapshot="${n}" ${n<added.length?'checked':''}><span>${esc(f.name)}</span><small>${n<added.length?'本次添加':'上次发送'} · ${f.text.length} 字</small></label>`).join('')}
       <small>只使用这次勾选的文字，原文件改动不会自动同步。</small></fieldset>`:''}
-    ${primary?'':`<p class="goal-method-warning">${esc(selectedName(provider))} 无法用于持续跟进。请另选服务，或选本地演示体验流程。</p>`}
+    ${primary?'':`<p class="goal-method-warning">${provider?esc(selectedName(provider))+' 无法用于持续跟进。':''}请选择用于本次跟进的服务。</p>`}
     <div class="goal-fields goal-limits">
       <label>分析方式<select id="goalProvider">${primary?'':'<option value="" selected disabled>请选择服务</option>'}${models.filter(structuredModel).map(p=>`<option value="${esc(p.id)}" ${p.id===primary?'selected':''}>${esc(p.label)}</option>`).join('')}</select></label>
       <label>跟进多久<select id="goalHours">${choices([1,24,168],24,duration)}</select></label>
@@ -142,9 +143,9 @@ function goalSetup(follow){
     const rounds=Number($('#goalBudget').value)
     const count=panel.querySelectorAll('[data-snapshot]:checked').length
     if(files.length)$('#goalFileCount').textContent=count?`已选 ${count} / ${files.length} 份`:'未选附件'
-    const audience=p&&p!=='preview'?'目标、材料和相关记录会发送给所选服务。':''
+    const audience=p?'目标、材料和相关记录会发送给所选服务。':''
     $('.goal-info').textContent=note+audience+(audience?goalCost(p,rounds,$('#goalReviewer')?.value):'')
-    const service=p==='preview'?'本地演示，不调用 AI':p?selectedName(p)+' · 最多 '+rounds*6+' 次调用，可能收费':'请选择分析方式'
+    const service=p?selectedName(p)+' · 最多 '+rounds*6+' 次调用，可能收费':'请选择分析方式'
     const summary=[service,files.length?(count?'带上 '+count+' 份附件':'不带附件'):'',
       source==='file'?'定期读取文件':'','关闭窗口后继续'].filter(Boolean)
     $('.goal-submit small').textContent=summary.join(' · ')
@@ -167,6 +168,7 @@ function goalSetup(follow){
   $('#goalTarget').focus()
 }
 function goalProgress(g){
+  if(g.provider==='preview')return '旧版演示已停止，记录已保留。如需继续，请用已选的模型服务新建目标。'
   if(g.state==='paused')return '已停止检查，恢复跟进后才会继续。'
   if(g.state==='expired')return '跟进时间已到。如需继续，请重新授权。'
   if(g.state==='spent')return '已用完本次授权的轮次。如需继续，请重新授权。'
@@ -184,7 +186,7 @@ function goalProgress(g){
 function goalPanel(g,archived){
   const renew=g.used>=g.budget||g.state==='expired'||Date.now()>=g.expires
   const action=g.state==='failed'?(renew?'renew_retry':'retry'):liveGoal(g)?'pause':renew?'renew':'resume'
-  const controls=archived||g.state==='done'?'':`<button class="soft" data-act="goal-${action}">${{pause:'暂停',renew:'重新授权',resume:'继续',retry:'重试本轮',renew_retry:'授权并重试'}[action]}</button>`
+  const controls=archived||g.state==='done'||g.provider==='preview'?'':`<button class="soft" data-act="goal-${action}">${{pause:'暂停',renew:'重新授权',resume:'继续',retry:'重试本轮',renew_retry:'授权并重试'}[action]}</button>`
   const next=g.state==='active'&&(g.enabledCount||g.task)&&g.due&&g.due<g.expires
   const timing=g.state==='active'?(next?'下次检查 '+fmt(g.due):'跟进至 '+fmt(g.expires)):''
   const summary=archived?'已归档。恢复对话后可查看目标设置。':goalProgress(g)
@@ -195,7 +197,7 @@ function goalPanel(g,archived){
       <small>${g.used} / ${g.budget} 轮</small>
       <span class="goal-actions">${controls}${btn('goal-info','目标详情','SlidersHorizontal')}</span></div>
     <p title="${esc(summary)}">${esc(summary)}</p>
-    <small>${esc(selectedName(g.provider))}　·　<button class="goal-sources" data-act="goal-sources" title="管理信息来源">${icon('Cable',13)}${esc(g.channelCount?goalSources(g):g.state==='active'?'添加信息来源':'信息来源')}</button>${timing?'　·　'+timing:''}</small>${discovery}</div>`
+    <small>${esc(selectedName(g.provider))}${g.provider==='preview'?'':`　·　<button class="goal-sources" data-act="goal-sources" title="管理信息来源">${icon('Cable',13)}${esc(g.channelCount?goalSources(g):g.state==='active'?'添加信息来源':'信息来源')}</button>${timing?'　·　'+timing:''}`}</small>${discovery}</div>`
 }
 function discoveryBody(hints){
   if(!hints?.total&&!hints?.absent)return empty('当前没有可展示的线索','观察材料或可用范围已经变化。')
@@ -230,12 +232,12 @@ function goalDetails(g,action){
   const cost=goalCost(g.provider,renew?g.budget:g.budget-g.used,g.reviewer)
   const limits=renew?'重新授权 '+duration(g.hours)+'，最多 '+g.budget+' 轮。':action==='resume'||retry?'沿用剩余期限和轮次。':''
   const message=action==='stop'?'结束后不再观察或推进。正在执行的工作将取消，原有记录会保留。':
-    limits+cost+(retry?'将重新读取已授权来源，沿用当前补充材料。即使内容未变也会重新分析一轮，原中断记录保留。':
+    g.provider==='preview'?cost:limits+cost+(retry?'将重新读取已授权来源，沿用当前补充材料。即使内容未变也会重新分析一轮，原中断记录保留。':
     confirm?'有新证据或后续任务时按授权推进。':'关窗仍会运行。关机后需重新打开应用。')
   panel.innerHTML=`<div class="ptop"><h2>${heading}</h2>${btn('close','关闭','X')}</div><div class="settingsbody goal-editor">
     <h3>${esc(g.target)}</h3><p>${esc(g.criterion||'由系统为每轮任务制定验收标准')}</p>
     ${desktop&&!confirm?`<div class="goal-folder">${storageButton('goal','打开目标资料夹')}<small>仅存放本地文件，需另选观察来源。</small></div>`:''}
-    ${!confirm&&g.channelCount!=null?`<button class="channel-entry" data-act="goal-channels">${icon('Cable',17)}信息渠道<small>${g.enabledCount} / ${g.channelCount} 已启用</small>${icon('ChevronRight',15)}</button>`:''}
+    ${g.provider!=='preview'&&!confirm&&g.channelCount!=null?`<button class="channel-entry" data-act="goal-channels">${icon('Cable',17)}信息渠道<small>${g.enabledCount} / ${g.channelCount} 已启用</small>${icon('ChevronRight',15)}</button>`:''}
     ${[['观察来源',goalSources(g,true)],['分析方式',selectedName(g.provider)],['交叉复核',g.reviewer?'按需使用 '+selectedName(g.reviewer):'关闭'],['检查间隔',cadence(g.period)],['已用轮次',g.used+' / '+g.budget],['上次观察',g.observed?fmt(g.observed,true):'尚未观察'],['授权截止',fmt(g.expires,true)],['最近状态',g.reason],['后续任务',g.task]].filter(([,v])=>v).map(([k,v])=>`<div class="goal-field"><small>${k}</small><span>${esc(v)}</span></div>`).join('')}
     <p class="goal-info">${esc(message)}</p>
     ${confirm?`<button class="primary" data-act="goal-confirm" data-version="${g.version}" data-action="${action}">确认${heading}</button>`:g.state!=='done'&&!detail.item.archived?'<button class="soft" data-act="goal-stop">结束目标</button>':''}
@@ -352,7 +354,7 @@ async function goalChannels(){
   const canInput=ch=>!readonly()&&ch.enabled&&data.state==='active'&&data.expires>Date.now()&&data.used<data.budget
   const button=(action,text,style='soft',disabled=false)=>`<button type="button" data-channel="${action}" class="${style}" ${disabled?'disabled':''}>${text}</button>`
   const notice=()=>{
-    const provider=data.provider==='preview'?'本地演示，不调用模型。':'材料可能发给 '+selectedName(data.provider)+(data.reviewer?' 和复核服务 '+selectedName(data.reviewer):'')+'。'
+    const provider=data.provider==='preview'?'旧版记录，已停止跟进。':'材料可能发给 '+selectedName(data.provider)+(data.reviewer?' 和复核服务 '+selectedName(data.reviewer):'')+'。'
     return `<p class="goal-info">${esc(provider)}沿用原授权 · 已用 ${data.used} / ${data.budget} 轮 · 截止 ${fmt(data.expires,true)}。${data.state==='active'?'新材料可能触发分析。':!liveGoal(data)&&!readonly()?'配置不会自动恢复目标。':''}</p>`
   }
   function channelCard(ch,index){
@@ -713,13 +715,15 @@ function top(title,actions=''){
   </header>`
 }
 function modelOptions(){
-  return models.map(p=>{
-    const note=p.enabled===false?'已停用':!p.available?'未安装':p.structured===false?'仅对话':''
+  const prompt=provider?'':'<option value="" disabled selected>请选择服务</option>'
+  return prompt+models.map(p=>{
+    const note=p.enabled===false?'已停用':!p.available?'不可用':p.structured===false?'仅对话':''
     return `<option value="${esc(p.id)}" ${provider===p.id?'selected':''} ${availableModel(p)?'':'disabled'}>${esc(p.label)}${note?' · '+note:''}</option>`
   }).join('')
 }
-const modelLabel=()=>provider==='preview'?'演示 · 不调用 AI':selectedName(provider)
+const modelLabel=()=>provider?selectedName(provider):'选择服务'
 function modelSelect(){
+  if(!models.some(availableModel))return `<button type="button" class="picker" data-act="settings">${icon('Settings2',16)}设置服务</button>`
   return `<span class="picker">${icon('SquareTerminal',16)}<span class="chosen">${esc(modelLabel())}</span>${icon('ChevronDown',13)}<select aria-label="选择分析方式" data-model>${modelOptions()}</select></span>`
 }
 // Explicitly scoped to one submission. Normal chat keeps its one-call path.
@@ -728,10 +732,9 @@ const teamStates={trial:'试用',retained:'长期跟进',sleeping:'休眠',retir
 const teamTools={input:'原始输入',decisions:'人工裁决',results:'历史答复'}
 const teamSkills={clarify:'澄清假设',challenge:'寻找反例',compare:'对照方案',verify:'验证结果'}
 function teamHint(){
-  if(provider==='preview')return '本轮按关键词组队，按需补位，模型调用为 0 次。'
   return `<div class="team-options"><span>仅本轮 · 0–3 位成员，最多调用 AI 6 次，可能产生费用。</span>${reviewerPicker(provider,'teamReviewer')}</div><div class="review-scope"></div>`
 }
-const teamTitle=()=>canCollaborate()?'本轮由系统按需组建成员，最多调用 AI 6 次':'当前服务仅支持普通对话，请切换到支持结构化输出的服务'
+const teamTitle=()=>!provider?'请先选择支持协作的服务':canCollaborate()?'本轮由系统按需组建成员，最多调用 AI 6 次':'当前服务仅支持普通对话，请切换到支持结构化输出的服务'
 function updateTeamButton(reviewer){
   const form=$('.composer'),button=form?.querySelector('[data-act=team]')
   if(!button)return
@@ -747,7 +750,6 @@ function updateTeamButton(reviewer){
     picker.value=reviewer
     $('.review-scope').textContent=reviewScope(reviewer)
   }
-  if(form.dataset.scope==='home')form.elements.input.placeholder=enabled&&provider==='preview'?'试试「群里太吵了，怎样避免漏掉交接？」':'写下你的想法，或把文件拖到这里…'
 }
 const learningOutcomes={
   useful:'新证据获认可',miss:'本次贡献未获认可',duplicate:'重复证据，不计入经验',context:'背景材料，不计入经验'
@@ -937,7 +939,7 @@ function teamSummary(e,goalRound){
   const direct=!d.reports.length&&!d.repair&&!d.organization?.cross&&!d.skillEvents?.length
   return `<details class="team-card${direct?' direct':''}" id="team-${e.seq}"><summary>
     <span class="team-icon">${icon('Network',18)}</span><div><strong>第 ${esc(goalRound??d.round)} 轮协作 · ${owner}${d.repair?'<span class="repair-badge">已自动修正</span>':''}</strong>
-    <small>${d.reports.length?d.reports.length+' 位成员　·　':''}${d.demo?'本地演示，未调用模型':d.organization?.cross?'共调用 '+d.calls+' 次 · 交叉复核':esc(selectedName(e.actor))+' 调用 '+d.calls+' 次'}${d.check?'　·　已复核':''}${d.skillEvents?.length?" · 技能"+skillActions[d.skillEvents.at(-1).action]:learningSummary(d.reports)}</small></div>${icon('ChevronDown',16)}</summary>
+    <small>${d.reports.length?d.reports.length+' 位成员　·　':''}${d.demo?'旧版记录，未调用模型':d.organization?.cross?'共调用 '+d.calls+' 次 · 交叉复核':esc(selectedName(e.actor))+' 调用 '+d.calls+' 次'}${d.check?'　·　已复核':''}${d.skillEvents?.length?" · 技能"+skillActions[d.skillEvents.at(-1).action]:learningSummary(d.reports)}</small></div>${icon('ChevronDown',16)}</summary>
     <div class="team-body">
       ${repairSummary(d)}
       ${d.issue?`<p><b>议题</b>　${esc(d.issue)}</p><p class="team-reason">验收标准　${esc(d.criterion)}</p>`:''}${prioritySummary(e)}<p class="team-reason">${esc(d.reason)}</p>${organizationSummary(d)}${skillChanges(e)}${members}${resting}
@@ -1066,7 +1068,7 @@ function bindMoves(box){
       reset()
       review.innerHTML=`<p role="status">备份已保存并校验</p><div class="storage-path">${esc(result.saved)}</div>`
     }else{
-      if(workspaceLocation.active)localStorage.setItem('mixwork-model','preview')
+      if(workspaceLocation.active)localStorage.setItem('mixwork-model','')
       history.replaceState(null,'','#home')
       location.reload()
     }
@@ -1155,16 +1157,14 @@ function serviceDetail(p){
   if(p.detail==='未检测到可执行命令')return '在本机找不到程序'
   return p.detail
 }
-function settings(){
+function settings(notice=''){
   panel.innerHTML=`<div class="ptop"><h2>运行设置</h2>${btn('close','关闭','X')}</div>
-    <div class="settingsbody"><div class="provider-toolbar"><h3>默认分析方式</h3>${desktop?'<button class="soft" data-act="provider-manage">管理模型服务</button>':''}</div>
-    <p>本地演示仅按规则整理。使用其他服务时，你的消息、附件文字和相关上下文会发送给所选服务，费用按该服务的账号计算。</p>
-    ${models.map(p=>`<label class="provider">${icon(p.id==='preview'?'Monitor':'Terminal',20)}<span><strong>${esc(p.label)}</strong><small>${esc(serviceDetail(p))}${p.structured===false?' · 仅对话':''}</small></span><input type="radio" name="model" data-model value="${esc(p.id)}" ${provider===p.id?'checked':''} ${availableModel(p)?'':'disabled'}></label>`).join('')}
+    <div class="settingsbody"><div class="provider-toolbar"><h3>默认分析方式</h3>
+      <button type="button" class="soft" data-act="providers-refresh" title="重新读取服务配置">刷新服务</button>${desktop?'<button class="soft" data-act="provider-manage">管理模型服务</button>':''}</div>
+    ${notice||!provider?`<p role="status" class="service-required">${esc(notice||(models.some(availableModel)?'请选择要使用的服务。':desktop?'尚无可用服务，请在「管理模型服务」中添加 CLI，或安装并登录下方程序后重新打开工作台。':'尚无可用服务，请配置 CLI 后重启本地服务。'))}</p>`:''}
+    <p>消息、附件文字和相关上下文会发送给所选服务，可能产生费用。</p>
+    ${models.map(p=>`<label class="provider">${icon('Terminal',20)}<span><strong>${esc(p.label)}</strong><small>${p.fromFile?'配置文件 · ':''}${esc(serviceDetail(p))}${p.structured===false?' · 仅对话':''}</small></span><input type="radio" name="model" data-model value="${esc(p.id)}" ${provider===p.id?'checked':''} ${availableModel(p)?'':'disabled'}></label>`).join('')}
     ${desktop?`<details id="storageSettings"><summary>${icon('Database',16)}工作目录与导出${icon('ChevronDown',15)}</summary><div class="storage-body">正在读取…</div></details>`:''}
-    ${desktop?`<details class="settings-help"><summary>${icon('Network',16)}自主协作与技能演示${icon('ChevronDown',15)}</summary>
-    <p>在输入框开启自主协作后，系统会按需分工、汇总和复核。只对这次提问生效，最多调用 AI 6 次。</p>
-    <p>可以用五批示例签收记录，看看系统如何从重复工作中学习。演示单独保存，不调用 AI。</p>
-    <button class="soft" data-act="skill-demo">${icon('Sprout',16)}试跑自建技能</button></details>`:''}
     <h3>操作记录</h3><p>消息、发送给模型的内容、答复和操作记录都保存在本机。记录含原文，请勿粘贴密码或密钥。</p>
     <button class="soft" data-act="showlog">${icon('History',16)}查看操作记录</button></div>`
   bindStorage()
@@ -1176,21 +1176,24 @@ function setModel(value,refreshOptions=false){
   provider=value
   if(!canCollaborate())collaboration.clear()
   updateTeamButton(reviewer)
-  document.querySelectorAll('.picker select[data-model]').forEach(s=>{
-    if(refreshOptions)s.innerHTML=modelOptions()
-    s.value=provider
-    s.parentElement.querySelector('.chosen').textContent=modelLabel()
-  })
+  for(const picker of document.querySelectorAll('.chat-input .picker')){
+    if(refreshOptions)picker.outerHTML=modelSelect()
+    else if(picker.querySelector('select')){
+      picker.querySelector('select').value=provider
+      picker.querySelector('.chosen').textContent=modelLabel()
+    }
+  }
+  if(provider)panel.querySelector('.service-required')?.remove()
   if(tab==='info')renderInfo()
 }
 // The dialog owns the writable catalog. Only model summaries go into conversation pickers.
 const deploymentNames={unspecified:'未指定',internal:'内部服务',local:'本机运行',external:'外部服务'}
 function applyProviderModels(next){
-  models=next
-  const fallback=!models.some(p=>p.id===provider&&availableModel(p))
-  setModel(fallback?'preview':provider,true)
+  models=next.filter(p=>p.id!=='preview')
+  const fallback=!!provider&&!models.some(p=>p.id===provider&&availableModel(p))
+  setModel(fallback?'':provider,true)
   if($('[data-act=provider-manage]')&&panel.open)settings()
-  if(fallback)tip('当前服务不可用，已切换到本地演示')
+  if(fallback)tip('原服务不可用，请重新选择服务')
   return fallback
 }
 function providerButton(action,text,kind='soft',disabled=false){
@@ -1220,6 +1223,7 @@ function providerEditor(p){
     <label>服务名称<input id="providerLabel" maxlength="64" required value="${esc(p.label)}" placeholder="例如，研发助手"></label>
     <label for="providerCommand">CLI 可执行文件</label>
     <div class="row"><input id="providerCommand" required value="${esc(p.command)}" placeholder="输入绝对路径" spellcheck="false" ${locked}>${providerButton('pick','选择文件','soft',p.bound)}</div>
+    <small>独立程序直接选可执行文件。Node.js 脚本请选择 node（Windows 选 node.exe），第一行参数填写脚本绝对路径。程序须支持非交互运行。</small>
     <label>启动参数 <small>可选 · 每行一个，最多 32 个，不加引号，禁止填写密钥</small>
       <textarea id="providerArgs" spellcheck="false" placeholder="--model&#10;my-model" ${locked}>${esc(p.args.join('\n'))}</textarea>
     </label>
@@ -1232,7 +1236,7 @@ function providerEditor(p){
     </div>
     <small id="providerProtocolHelp"></small>
     <label class="provider-capability"><input id="providerStructured" type="checkbox" ${p.structured?'checked':''} ${locked}>模型支持按提示返回结构化 JSON</label>
-    <small>关闭后仅用于普通对话，无法参与长期目标、自主协作和交叉复核。</small>
+    <small>只返回文字时请取消勾选。长期目标、自主协作和交叉复核需要结构化 JSON。</small>
     <div class="goal-fields">
       <label>超时（秒）<input type="number" id="providerTimeout" min="1" max="900" required value="${esc(p.timeoutSeconds)}"></label>
       <label>最大并发数<select id="providerConcurrency"><option>1</option><option ${p.maxConcurrency===2?'selected':''}>2</option></select></label>
@@ -1255,7 +1259,10 @@ async function manageProviders(){
     title.textContent='模型服务'
     body.innerHTML=`<div class="provider-toolbar">${providerButton('back','返回设置')}${providerButton('add',icon('Plus',15)+'添加 CLI','primary')}</div>
       <p>在这里管理手动添加的 CLI。测试会向已保存的服务发送固定探测内容，最多等待 30 秒，可能产生费用。</p>
-      ${catalog.entries.map(providerCard).join('')||empty('尚未添加自定义服务','可接入从标准输入读取请求、向标准输出写回答的 CLI。')}`
+      ${catalog.entries.map(providerCard).join('')||empty('尚未手动添加服务','可接入从标准输入读取请求、向标准输出写回答的 CLI。')}
+      ${catalog.configFile?`<details class="provider-file"><summary>通过配置文件添加</summary>
+        <p>配置文件中的服务由文件维护。保存后回到运行设置，点击「刷新服务」再选用。</p>
+        <code>${esc(catalog.configFile)}</code></details>`:''}`
     body.scrollTop=0
     if(id)Array.from(body.querySelectorAll('[data-provider-id]')).find(row=>row.dataset.providerId===id)?.scrollIntoView({block:'nearest'})
   }
@@ -1264,7 +1271,7 @@ async function manageProviders(){
     title.textContent=entry?'编辑模型服务':'添加 CLI'
     body.innerHTML=providerEditor(editing)
     const protocol=$('#providerProtocol')
-    protocol.onchange=()=>{$('#providerProtocolHelp').textContent=protocol.value==='text'?'从标准输入读取提示词，标准输出只写最终答复。':'标准输入为单行 JSON 请求。标准输出每行一个事件，以 result 结束。'}
+    protocol.onchange=()=>{$('#providerProtocolHelp').textContent=protocol.value==='text'?'从标准输入读取提示词，标准输出只写最终答复。请关闭交互界面、进度条和欢迎语。':'标准输入为单行 JSON 请求。标准输出每行一个事件，以 result 结束。'}
     protocol.onchange()
     body.scrollTop=0
     $('#providerLabel').focus()
@@ -1313,7 +1320,13 @@ async function manageProviders(){
         b.disabled=true
         try{
           const path=await desktop.core.invoke('choose_cli')
-          if(path&&input.isConnected){input.value=path;input.focus()}
+          if(path&&input.isConnected){
+            input.value=path
+            const name=$('#providerLabel')
+            const program=path.split(/[\\/]/).pop().replace(/\.exe$/i,'')
+            if(!name.value.trim()&&program.toLowerCase()!=='node')name.value=program.slice(0,64)
+            input.focus()
+          }
         }catch(err){tip(String(err))}
         finally{b.disabled=false}
         break
@@ -1422,18 +1435,6 @@ function decision(i){
     <div class="row"><small>${detail.goal?'确认后会使用剩余授权重新分析。':'仅记录本次决定，不执行外部动作。'}</small><button type="submit" class="primary">确认决定</button></div>
   </form>`
 }
-function demoSteps(count){
-  const names=['提炼','初测','启用','应用','修订']
-  return `<nav class="demo-steps" aria-label="技能试跑进度">${names.map((name,n)=>
-    `<button data-act="demo-step" data-step="${n}" ${n>=count?'disabled':''}><span>${n+1}</span>${name}</button>`).join('')}</nav>`
-}
-function openDemoStep(index){
-  const cards=[...document.querySelectorAll('#conversation .team-card')]
-  if(!cards[index])return
-  for(const [n,card] of cards.entries())card.open=n===index
-  for(const b of document.querySelectorAll('.demo-steps button'))b.setAttribute('aria-pressed',String(+b.dataset.step===index))
-  cards[index].scrollIntoView({block:'start'})
-}
 function memoryHint(item,m){
   if(!m||busy(item)||item.archived)return ''
   const review=m.pending||m.soon
@@ -1478,7 +1479,7 @@ function thread(){
     <button data-act="retry" class="soft retry">取回上次输入</button>
     ${i.state==='failed'?'<button data-act="settings" class="soft">更换服务</button>':''}
     <small>取回后可编辑，确认发送才会再次提交。</small></div>`:''
-  const needsDecision=i.state==='decision'&&!i.archived
+  const needsDecision=i.state==='decision'&&!i.archived&&g?.provider!=='preview'
   const justAnswered=!busy(i)&&list.querySelector('.working')&&events.findLast(e=>e.kind==='result')?.run===last
   // CLI progress can arrive several times a second. Keep the transcript DOM
   // and selection intact until something visible actually changes.
@@ -1493,10 +1494,10 @@ function thread(){
   if(opened!=null&&list.querySelector('.source'))list.querySelector('.source').open=opened
   const dock=$('.dock')
   if(i.archived)dock.innerHTML='<div class="archived">对话已归档<button class="soft" data-act="restore">恢复事项</button></div>'
-  else if(demo)dock.innerHTML=demoSteps(list.querySelectorAll('.team-card').length)
+  else if(demo)dock.innerHTML='<div class="archived">旧版试跑记录，仅供查看</div>'
   else if(needsDecision)dock.innerHTML=''
   else if(g){
-    if(g.state==='active'){
+    if(g.state==='active'&&g.provider!=='preview'){
       if(!dock.querySelector('form'))dock.innerHTML=`<form class="composer" data-form="goalNote" data-scope="${i.id}"><textarea rows="1" name="input" maxlength="2000" placeholder="补充最新情况，重新分析…" aria-label="补充目标材料" aria-describedby="goalNoteHint">${esc(drafts.get(i.id))}</textarea><button type="submit" class="primary send" aria-label="提交材料">${icon('ArrowUp',20)}</button></form><div id="goalNoteHint"></div>`
       const hint=$('#goalNoteHint')
       if(hint){
@@ -1523,12 +1524,6 @@ function thread(){
     if(answer&&answer.offsetHeight>scroller.clientHeight-42)answer.scrollIntoView({block:'start'})
   }
   scroller.onscroll()
-  if(demo&&!i.archived&&!busy(i)){
-    const last=list.querySelectorAll('.team-card').length-1
-    const prior=scroller.dataset.step
-    if(prior===undefined){scroller.dataset.step=String(last);openDemoStep(last)}
-    else $('.demo-steps button[data-step="'+prior+'"]')?.setAttribute('aria-pressed','true')
-  }
   if(!compact.matches&&first&&!i.archived&&!needsDecision&&!document.body.classList.contains('activity-open'))input?.focus({preventScroll:true})
 }
 async function loadThread(id,version,seq){
@@ -2529,17 +2524,6 @@ document.addEventListener('click',async e=>{
       return
     }
     switch(d.act){
-      case 'skill-demo':{
-        b.disabled=true
-        b.dataset.nonce ||= crypto.randomUUID?.()||crypto.getRandomValues(new Uint32Array(4)).join('-')
-        try{
-          const {id}=await request('skill_demo',{nonce:b.dataset.nonce})
-          if(b.isConnected&&panel.open){panel.close();clearFilters();location.hash='item/'+id}
-          await refresh(true)
-        }finally{b.disabled=false}
-        break
-      }
-      case 'demo-step':$('#conversation').dataset.step=d.step;openDemoStep(+d.step);break
       case 'skill-info':openInfo('info');$('.feed').scrollTop=0;break
       case 'skill-stop':stopSkill(d);break
       case 'team':{
@@ -2555,6 +2539,18 @@ document.addEventListener('click',async e=>{
       case 'dismiss':dismiss();break
       case 'clearfilter':filter=$('#filter').value='';renderThreads();break
       case 'settings':dismiss();settings();break
+      case 'providers-refresh':{
+        b.disabled=true
+        try{
+          const next=await request('providers')
+          if(b.isConnected&&panel.open){
+            const lost=applyProviderModels(next)
+            if(!desktop)settings()
+            if(!lost)tip(next.some(p=>p.id==='providers-file')?'配置文件有误，请查看服务列表':'服务列表已刷新')
+          }
+        }finally{b.disabled=false}
+        break
+      }
       case 'provider-manage':if(desktop)await manageProviders();break
       case 'close':panel.close();break
       case 'latest':$('#conversation').scrollTop=$('#conversation').scrollHeight;break
@@ -2643,6 +2639,10 @@ document.addEventListener('submit',async e=>{
   if(desktop&&attachments.length&&input.startsWith('/整理'))return tip('整理指令只处理已有成果，请先移除附件或改用普通提问')
   if(!input||pending.has(scope)||busy(detail?.item))return
   if(desktop&&input.startsWith('/整理')&&key!=='decision')return shelfCommand(scope,input)
+  if(chat&&!models.some(m=>m.id===provider&&availableModel(m))){
+    settings()
+    return
+  }
   const version=navVersion
   pending.add(scope)
   form.querySelector('.primary').disabled=true
@@ -2698,9 +2698,10 @@ async function init(){
       unlisten=await desktop.event.listen('mixwork-changed',onDesktopChange)
     }
     const [providers,data]=await Promise.all([request('providers'),request('overview')])
-    models=providers;items=data.items;revision=data.revision;monitor=data.watch
+    models=providers.filter(p=>p.id!=='preview');items=data.items;revision=data.revision;monitor=data.watch
     if(!models.some(p=>availableModel(p)&&p.id===provider)){
-      provider=desktop&&provider?'preview':models.find(p=>availableModel(p)&&!p.managed)?.id||'preview'
+      provider=provider===null?(models.find(p=>availableModel(p)&&!p.managed&&!p.fromFile)?.id||''):''
+      if(!provider)localStorage.setItem('mixwork-model','')
     }
   }catch(err){
     unlisten?.()

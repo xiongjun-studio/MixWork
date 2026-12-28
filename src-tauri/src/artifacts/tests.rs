@@ -7,7 +7,7 @@ fn output() -> Value {
     json!({"title":"夜班交接","body":"先核对负责人。","summary":"交接复查"})
 }
 fn begin(s: &mut Store, id: Option<&str>) -> Result<Run> {
-    s.submit(id, "测试", "preview", &Uuid::new_v4().to_string())?;
+    s.submit(id, "测试", "test-local", &Uuid::new_v4().to_string())?;
     Ok(s.claim()?.unwrap())
 }
 fn answer(s: &mut Store, id: Option<&str>) -> Result<String> {

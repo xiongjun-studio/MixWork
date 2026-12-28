@@ -32,11 +32,25 @@ pub struct Spec {
     enabled: bool,
 }
 
-fn clean(s: &str) -> bool {
+pub(super) fn clean(s: &str) -> bool {
     !s.trim().is_empty()
         && !s
             .chars()
             .any(|c| c.is_control() || matches!(c,'\u{2028}'..='\u{202e}'|'\u{2066}'..='\u{2069}'))
+}
+pub(super) fn validate_args(args: &[String]) -> Result<()> {
+    ensure!(
+        args.len() <= 32 && args.iter().all(|a| clean(a) && a.len() <= 2048),
+        "最多 32 个参数，每个最多 2048 字节，不能包含控制字符。"
+    );
+    static SECRET: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)(?:^|[\s_-])(?:api[-_]?key|(?:access[-_]?|auth[-_]?)?token|password|secret|authorization)(?:$|[:=\s])|(?:^|[=\s])(?:sk-[a-z0-9]{8}|bearer\s)|://[^/ ]+:[^/ ]+@").unwrap()
+    });
+    ensure!(
+        !args.iter().any(|a| SECRET.is_match(a)),
+        "参数会保存在本机，请移除密钥或令牌，改用 CLI 自带的登录方式。"
+    );
+    Ok(())
 }
 impl Spec {
     pub fn validate(&self) -> Result<()> {
@@ -60,17 +74,7 @@ impl Spec {
             (1..=900).contains(&self.timeout_seconds) && (1..=2).contains(&self.max_concurrency),
             "请检查超时和并发设置。"
         );
-        ensure!(
-            self.args.len() <= 32 && self.args.iter().all(|a| clean(a) && a.len() <= 2048),
-            "最多 32 个参数，每个最多 2048 字节，不能包含控制字符。"
-        );
-        static SECRET: LazyLock<regex::Regex> = LazyLock::new(|| {
-            regex::Regex::new(r"(?i)(?:^|[\s_-])(?:api[-_]?key|(?:access[-_]?|auth[-_]?)?token|password|secret|authorization)(?:$|[:=\s])|(?:^|[=\s])(?:sk-[a-z0-9]{8}|bearer\s)|://[^/ ]+:[^/ ]+@").unwrap()
-        });
-        ensure!(
-            !self.args.iter().any(|a| SECRET.is_match(a)),
-            "参数会保存在本机，请移除密钥或令牌，改用 CLI 自带的登录方式。"
-        );
+        validate_args(&self.args)?;
         Ok(())
     }
     fn same_target(&self, other: &Self) -> bool {
@@ -201,7 +205,9 @@ impl Catalog {
     pub fn extend(&self, models: &mut Vec<Value>) {
         for e in &self.entries {
             let s = &e.spec;
-            let available = s.enabled && executable(&s.command);
+            let available = s.enabled
+                && executable(&s.command)
+                && check_entry(&s.command, &s.args, true).is_ok();
             let detail = if !s.enabled {
                 "已停用"
             } else if !available {
@@ -225,13 +231,18 @@ impl Catalog {
             .iter()
             .map(|e| {
                 let mut data = json!(e);
-                data["available"] = json!(executable(&e.spec.command));
+                data["available"] = json!(
+                    executable(&e.spec.command)
+                        && check_entry(&e.spec.command, &e.spec.args, true).is_ok()
+                );
                 data["bound"] = json!(bindings.contains_key(&e.id));
                 data["busy"] = json!(bindings.get(&e.id) == Some(&true));
                 data
             })
             .collect();
-        Ok(json!({"revision":self.revision,"entries":entries,"models":models}))
+        Ok(
+            json!({"revision":self.revision,"entries":entries,"models":models, "configFile":file::path().ok()}),
+        )
     }
     pub fn save(
         &mut self,
@@ -259,6 +270,7 @@ impl Catalog {
         );
         let valid = executable(&spec.command);
         if id.is_empty() {
+            check_entry(&spec.command, &spec.args, true)?;
             ensure!(entries.len() < 32, "最多添加 32 个服务。");
             ensure!(valid, "请选择可执行文件，Windows 需选择 .exe 文件。");
             let id = format!("mw.{}", uuid::Uuid::new_v4().simple());
@@ -291,6 +303,9 @@ impl Catalog {
             valid || (!changed && !spec.enabled),
             "找不到可执行文件，请检查路径和运行权限。"
         );
+        if changed || spec.enabled {
+            check_entry(&spec.command, &spec.args, true)?;
+        }
         if changed || spec.timeout_seconds != e.spec.timeout_seconds {
             e.health = None;
         }

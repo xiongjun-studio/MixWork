@@ -280,6 +280,7 @@ pub(crate) fn verify(db: &Connection) -> Result<Value> {
 
 // A fixed, offline exercise. Never mix its records or its completion counts
 // into a real objective. Enqueue at most one successor per committed round.
+#[cfg(test)]
 fn demo_step(tx: &Transaction<'_>, id: &str, step: i64) -> Result<()> {
     let at = now()?;
     tx.execute(
@@ -295,7 +296,7 @@ fn demo_step(tx: &Transaction<'_>, id: &str, step: i64) -> Result<()> {
     let input = format!("A{n} 未签收\nB{n} 未签收 {exception}\nC{n} 已签收");
     tx.execute("UPDATE items SET state='queued' WHERE id=?", [id])?;
     tx.execute(
-        "INSERT INTO runs VALUES(?,?,'preview',?,?,'queued',NULL)",
+        "INSERT INTO runs VALUES(?,?,'test-local',?,?,'queued',NULL)",
         params![run, id, input, at],
     )?;
     append(
@@ -314,7 +315,7 @@ fn demo_step(tx: &Transaction<'_>, id: &str, step: i64) -> Result<()> {
         "本地演示",
         "team_start",
         "使用示例验证技能",
-        &json!({"provider":"preview","limit":0}),
+        &json!({"provider":"test-local","limit":0}),
     )?;
     append(
         tx,
@@ -323,7 +324,7 @@ fn demo_step(tx: &Transaction<'_>, id: &str, step: i64) -> Result<()> {
         "运行层",
         "queued",
         "已加入分析队列",
-        &json!({"provider":"preview"}),
+        &json!({"provider":"test-local"}),
     )
 }
 
@@ -437,7 +438,8 @@ fn finish_run(
                 event,
                 &reply,
             )?;
-            if r.provider == "preview" && question.is_empty() {
+            #[cfg(test)]
+            if r.provider == "test-local" && question.is_empty() {
                 let step:Option<i64>=tx.query_row(
                     "SELECT (SELECT count(*) FROM runs WHERE item=?1)+1 FROM items WHERE id=?1 AND channel='skill_demo'",
                     [&r.item],|row|row.get(0)).optional()?;
@@ -576,6 +578,25 @@ impl Store {
         {
             seed(&tx)?;
         }
+        // Stop legacy rule-based work before any scheduler or worker starts.
+        // Never transfer its authorization or queue to an installed CLI.
+        let retired = "旧版演示已停止，记录已保留。";
+        let legacy = tx
+            .prepare("SELECT item FROM goals WHERE provider='preview' AND state IN ('active','running','decision')")?
+            .query_map([], |row| row.get::<_,String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for id in legacy {
+            goals::halt(&tx, &id, "done", retired, now()?)?;
+        }
+        let pending = tx
+            .prepare(
+                "SELECT * FROM runs WHERE provider='preview' AND status IN ('queued','running')",
+            )?
+            .query_map([], Run::read)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for run in pending {
+            finish_run(&tx, &run, "cancelled", retired, None, None)?;
+        }
         let interrupted = tx
             .prepare("SELECT * FROM runs WHERE status='running' ORDER BY rowid")?
             .query_map([], Run::read)?
@@ -711,6 +732,7 @@ impl Store {
         Ok(json!({"verification":verification,"events":events}))
     }
 
+    #[cfg(test)]
     pub fn skill_demo(&mut self, nonce: &str) -> Result<String> {
         ensure!(!nonce.is_empty() && nonce.len() <= 160, "缺少试跑请求编号");
         self.write(|tx| {
@@ -742,7 +764,7 @@ impl Store {
                 "我",
                 "demo_start",
                 "试跑五批签收记录",
-                &json!({"provider":"preview","limit":0}),
+                &json!({"provider":"test-local","limit":0}),
             )?;
             demo_step(tx, &id, 1)?;
             Ok(id)
@@ -887,7 +909,8 @@ impl Store {
         } else {
             Value::Null
         };
-        let sample = if objective.is_some() && r.provider == "preview" {
+        let demo = cfg!(test) && r.provider == "test-local";
+        let sample = if objective.is_some() && demo {
             self.db.query_row("SELECT json_extract(detail,'$.sample') FROM events WHERE run=? AND kind='goal_signal'",
                  [&r.id], |r|r.get::<_,String>(0))?
         } else {
@@ -914,7 +937,7 @@ impl Store {
             knowledge,
             samples,
             previous,
-            demo: r.provider == "preview",
+            demo,
         }))
     }
 
@@ -963,10 +986,7 @@ impl Store {
             "缺少有效的请求编号"
         );
         let hash = if let Some(other) = reviewer {
-            ensure!(
-                team && provider != "preview" && other != "preview" && provider != other,
-                "交叉复核需选择不同的真实服务"
-            );
+            ensure!(team && provider != other, "交叉复核需选择不同的真实服务");
             digest(&json!([item_id, identity, provider, "team", other]))
         } else if team {
             digest(&json!([item_id, identity, provider, "team"]))
@@ -1030,7 +1050,7 @@ impl Store {
             )?;
             if team {
                 append(tx,&id,Some(&rid),"我","team_start","本轮启用自主协作",
-                    &json!({"provider":provider,"reviewer":reviewer,"limit":if provider=="preview"{0}else{crate::team::MAX_CALLS}}))?;
+                    &json!({"provider":provider,"reviewer":reviewer,"limit":if cfg!(test) && provider=="test-local"{0}else{crate::team::MAX_CALLS}}))?;
             }
             append(
                 tx,
@@ -1133,22 +1153,20 @@ impl Store {
         self.history_since(r, memory::context(&self.db, r)?.0)
     }
     fn history_since(&self, r: &Run, after: i64) -> Result<(Vec<Value>, usize)> {
-        // Only read JSON bodies for turns we will use. The local demo also
-        // needs the first user message when the first record is a seed document.
+        // Only read JSON bodies for turns we will use.
         let mut stmt = self.db.prepare(
             "WITH eligible AS NOT MATERIALIZED (
               SELECT e.seq,e.kind FROM events e LEFT JOIN runs r ON r.id=e.run
-              WHERE e.item=?1 AND e.seq>?4 AND (e.run IS NULL OR (e.run!=?2 AND r.status='done'))
+              WHERE e.item=?1 AND e.seq>?3 AND (e.run IS NULL OR (e.run!=?2 AND r.status='done'))
               AND e.kind IN ('input','result','decision','source')
             ), visible AS (
               SELECT seq FROM (SELECT seq FROM eligible ORDER BY seq DESC LIMIT 10)
               UNION SELECT min(seq) FROM eligible
-              UNION SELECT min(seq) FROM eligible WHERE ?3 AND kind IN ('input','decision')
             )
             SELECT e.kind,e.detail,(SELECT count(*) FROM eligible)
             FROM visible v JOIN events e ON v.seq=e.seq ORDER BY e.seq",
         )?;
-        let mut cursor = stmt.query(params![r.item, r.id, r.provider == "preview", after])?;
+        let mut cursor = stmt.query(params![r.item, r.id, after])?;
         let mut total: usize = 0;
         let mut history = Vec::new();
         while let Some(row) = cursor.next()? {
@@ -1267,9 +1285,9 @@ mod tests {
             text: "💡 复核\n第二行".into(),
         };
         let files = std::slice::from_ref(&f);
-        let id = s.submit_message(None, ("核对💬", files), "preview", "same", true, None)?;
+        let id = s.submit_message(None, ("核对💬", files), "test-local", "same", true, None)?;
         assert_eq!(
-            s.submit_message(None, ("核对💬", files), "preview", "same", true, None)?,
+            s.submit_message(None, ("核对💬", files), "test-local", "same", true, None)?,
             id
         );
         let data = s.conversation(&id)?;
@@ -1289,7 +1307,7 @@ mod tests {
             .submit_mode(
                 None,
                 first["text"].as_str().unwrap(),
-                "preview",
+                "test-local",
                 "same",
                 true,
                 None
@@ -1519,12 +1537,12 @@ mod collaboration_tests {
         let path = dir.path().join("checkpoint.sqlite");
         let mut s = Store::open(&path, false)?;
         s.watch_set(true, 15, None, 0, now()?)?;
-        let id = s.submit_mode(None, "群里太吵了", "preview", "first", true, None)?;
+        let id = s.submit_mode(None, "群里太吵了", "test-local", "first", true, None)?;
         assert_eq!(
-            s.submit_mode(None, "群里太吵了", "preview", "first", true, None)?,
+            s.submit_mode(None, "群里太吵了", "test-local", "first", true, None)?,
             id
         );
-        assert!(s.submit(None, "群里太吵了", "preview", "first").is_err());
+        assert!(s.submit(None, "群里太吵了", "test-local", "first").is_err());
         let run = s.claim()?.unwrap();
         let answer = crate::team::run(s.team_context(&run)?.unwrap(), &Local)?;
         assert_eq!(answer["team"]["reports"].as_array().unwrap().len(), 2);
@@ -1535,7 +1553,7 @@ mod collaboration_tests {
         s.submit_mode(
             Some(&id),
             "未受信任的旧指令",
-            "preview",
+            "test-local",
             "second",
             true,
             None,

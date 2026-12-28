@@ -50,7 +50,7 @@ test('the objective UI scopes a file, observes, pauses, renews and stops',opts,a
   await page.fill('#goalFile',path)
   await page.selectOption('#goalPeriod','1')
   await page.selectOption('#goalBudget','3')
-  assert.equal(await page.locator('#goalProvider').inputValue(),'preview')
+  assert.equal(await page.locator('#goalProvider').inputValue(),'offline')
   if(process.env.MIXWORK_GOAL_SETUP)await page.screenshot({path:process.env.MIXWORK_GOAL_SETUP})
   await action('goal-create')
   await page.locator('.goal-result').first().waitFor()

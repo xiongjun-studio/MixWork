@@ -11,7 +11,7 @@ async function save(page){
   await page.click('#memorySave')
   await page.locator('#panel').waitFor({state:'hidden'})
 }
-async function send(page,text,n=1,model='preview'){
+async function send(page,text,n=1,model='offline'){
   await page.selectOption('[data-model]',model)
   await page.fill('.composer textarea',text)
   await page.click('.send')
@@ -190,7 +190,7 @@ test('a changed file keeps other tracked fields and rejects a stale confirmation
   const {page,client,dir,errors}=await desktop(t)
   const file=join(dir,'handoff.txt')
   await writeFile(file,'接收人：甲组\n地点：北门')
-  const {id}=await client.invoke({op:'goal_create',spec:{target:'核对交接',criterion:'核对地点',source:'file',file,provider:'preview',period:60,hours:1,budget:5,nonce:'file-fields'}})
+  const {id}=await client.invoke({op:'goal_create',spec:{target:'核对交接',criterion:'核对地点',source:'file',file,provider:'offline',period:60,hours:1,budget:5,nonce:'file-fields'}})
   const detail=()=>client.invoke({op:'detail',id})
   const read=()=>client.invoke({op:'memory',id})
   const waitForGoal=async n=>{

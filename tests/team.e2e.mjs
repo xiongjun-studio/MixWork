@@ -5,13 +5,13 @@ import {join} from 'node:path'
 import {desktop} from './desktop-fixture.mjs'
 
 const opts={skip:process.platform==='win32',timeout:60000}
-async function send(page,text,provider='preview'){
+async function send(page,text,provider='offline'){
   await page.selectOption('[data-model]',provider)
   await page.fill('.composer textarea',text)
   const button=page.locator('.team-toggle')
   assert.equal(await button.getAttribute('aria-pressed'),'false')
   await button.click()
-  assert.match(await page.locator('.team-hint').innerText(),provider==='preview'?/0 次/:/6 次/)
+  assert.match(await page.locator('.team-hint').innerText(),/6 次/)
   await page.click('.send')
 }
 test('local round creates, promotes, sleeps, retires and can start without members',opts,async t=>{
@@ -26,7 +26,7 @@ test('local round creates, promotes, sleeps, retires and can start without membe
   const id=page.url().split('#item/')[1]
   const rounds=async()=> (await client.invoke({op:'detail',id})).events.filter(e=>e.kind==='team_round')
   const first=(await rounds())[0].detail
-  assert.equal(first.calls,0)
+  assert.equal(first.calls,5)
   assert.equal(first.owner,'打扰来源')
   if(process.env.MIXWORK_TEAM_SCREENSHOT){
     await cards.first().evaluate(el=>el.scrollIntoView({block:'center'}))
