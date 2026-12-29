@@ -98,6 +98,9 @@ pub enum Request {
         version: i64,
         note: String,
     },
+    GoalMetrics {
+        days: i64,
+    },
     Watch {
         limit: Option<i64>,
     },
@@ -468,6 +471,7 @@ impl Workspace {
                 self.lock().db.goal_note(&id, version, &note, clock())?;
                 id
             }
+            GoalMetrics { days } => return self.lock().db.goal_metrics(days, clock()),
             Watch { limit } => return self.lock().db.watch_view(limit.unwrap_or(30)),
             WatchSet {
                 enabled,

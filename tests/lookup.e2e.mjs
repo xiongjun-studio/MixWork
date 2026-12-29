@@ -128,10 +128,14 @@ const scope={focus:'核对未签收记录',tool:'input',skill:'verify'}
 if(data.stage==='plan'){
   if(data.round===4)assert.deepEqual(data.availableSkills,[scope])
   else assert.equal(data.availableSkills,undefined)
-  reply({issue:'待核实签收记录',criterion:'核对未签收项',reason:'单独核实',members:[{key,...scope}],
+  assert.deepEqual(data.capabilities.learned,data.round===4?[{id:'L1',label:scope.focus}]:[])
+  const role=data.round===4?{key,useSkill:'L1'}:{key,...scope}
+  reply({issue:'待核实签收记录',criterion:'核对未签收项',reason:'单独核实',members:[role],
     priority:{quote:data.lineSource.rows[0],why:'缺少原件',gap:'evidence',need:'业务编号与签字原件',method:'verify',verify:'查看签字原件'}})
 }else if(data.stage==='member'){
   assert.equal(data.availableSkills,undefined)
+  assert.equal(data.capabilities,undefined)
+  for(const [field,value] of Object.entries(scope))assert.equal(data.task[field],value)
   assert.equal(data.gapMatches,undefined)
   reply({finding:'首行需核对',quote:data.lineSource.rows[0],selectedLines:[1],dissent:'',next:'检查新记录',nominate:key})
 }else if(data.stage==='deliver'){
@@ -155,6 +159,9 @@ if(data.stage==='plan'){
     }
     const {team,lookup}=await outcome(client,id,n,4)
     assert.deepEqual(team.detail.check.useful,['dispatch-record-check'])
+    assert.equal(team.detail.capabilities.used.includes('learned.L1'),n===4)
+    assert.ok(team.detail.capabilities.used.includes('tool.input'))
+    assert.ok(team.detail.capabilities.used.includes('method.verify'))
     assert.equal(team.detail.skillEvents[0].action,['created','tested','activated','used'][n-1])
     assert.deepEqual(lookup.items.map(i=>i.kind),n===4?['source','skill']:['source'])
   }
@@ -170,6 +177,7 @@ test('cross review can check the current source without receiving the matching p
 const d=JSON.parse(require('node:fs').readFileSync(0,'utf8').trim().split('\n').at(-1))
 const reply=x=>console.log(JSON.stringify(x))
 if(d.stage==='plan'){
+  require('node:assert/strict').deepEqual(d.capabilities.cli.map(x=>x.id),['primary','review'])
   if(d.assignment.note)require('node:assert/strict').equal(d.verifiedMemory.entries[0].value,'本事项受限规则')
   reply({reason:'核查交运凭证',issue:'交运时间待证',criterion:'说明原始记录',members:[{key:'验收',focus:'查证原件',tool:'input',skill:'verify'}],
    priority:{quote:'交运记录待核实',why:'仅有索引',gap:'evidence',need:'承运凭证的记录',method:'verify',verify:'核对原件时间'}})
@@ -182,6 +190,7 @@ const prompt=require('node:fs').readFileSync(0,'utf8')
 const d=JSON.parse(prompt.trim().split('\n').at(-1))
 const assert=require('node:assert/strict')
 assert.equal(d.stage,'review')
+assert.equal(d.capabilities,undefined)
 assert.equal(d.verifiedMemory,undefined)
 assert.ok(!prompt.includes('本事项受限规则'))
 assert.deepEqual(d.gapMatches.map(x=>x.kind),['source'])
@@ -196,6 +205,7 @@ console.log(JSON.stringify({accept:true,useful:[1],proofId:'P1',outcome:'wait',r
   await client.invoke({op:'goal_note',id,version:(await client.invoke({op:'channels',id})).version,note:'检查索引'})
   const {team,lookup}=await outcome(client,id,2,4)
   assert.equal(team.detail.organization.cross,true)
+  assert.ok(team.detail.capabilities.used.includes("cli.review"))
   assert.equal(lookup.memories,0)
   assert.equal(lookup.items[0].quote,'承运凭证见档案室')
 })

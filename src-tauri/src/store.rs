@@ -19,6 +19,8 @@ pub mod artifacts;
 pub mod channels;
 #[path = "discovery.rs"]
 mod discovery;
+#[path = "goal_metrics.rs"]
+mod goal_metrics;
 #[path = "goals.rs"]
 pub mod goals;
 #[path = "memory.rs"]
@@ -35,11 +37,14 @@ const SCHEMA: &str = "
         id TEXT PRIMARY KEY, item TEXT REFERENCES items(id), provider TEXT, input TEXT, created INTEGER, status TEXT, ended INTEGER
     );
     CREATE INDEX IF NOT EXISTS runs_item ON runs(item);
+    CREATE INDEX IF NOT EXISTS ended_runs ON runs(ended) WHERE ended IS NOT NULL;
     CREATE INDEX IF NOT EXISTS runs_pending ON runs(status) WHERE status IN ('running','queued');
     CREATE TABLE IF NOT EXISTS events (
         seq INTEGER PRIMARY KEY, item TEXT REFERENCES items(id), run TEXT, at INTEGER, actor TEXT, kind TEXT, title TEXT, detail TEXT, prev TEXT, hash TEXT
     );
     CREATE INDEX IF NOT EXISTS event_run ON events(run,kind);
+    CREATE INDEX IF NOT EXISTS goal_actions ON events(at)
+        WHERE kind IN ('goal_note','decision','goal_control');
     CREATE INDEX IF NOT EXISTS event_item ON events(item,seq);
     CREATE INDEX IF NOT EXISTS visible_history ON events(item,seq,run,kind)
         WHERE kind IN ('input','result','decision','source');
@@ -74,6 +79,7 @@ impl Run {
 
 pub struct Store {
     db: Connection,
+    metrics: Option<goal_metrics::Cache>,
 }
 
 fn now() -> Result<i64> {
@@ -229,10 +235,15 @@ fn idle(i: &Value) -> Result<()> {
 
 // User withdrawals supersede only the skill snapshot of the corresponding
 // provider. They neither advance a round nor replace the last roster.
-fn previous_team(db: &Connection, id: &str, provider: &str) -> Result<Option<(i64, Value)>> {
+fn previous_team(
+    db: &Connection,
+    id: &str,
+    provider: &str,
+    after: i64,
+) -> Result<Option<(i64, Value)>> {
     let latest:Option<(i64,String)>=db.query_row(
-        "SELECT seq,detail FROM events WHERE item=? AND actor=? AND kind='team_round' ORDER BY seq DESC LIMIT 1",
-        params![id,provider],|row|Ok((row.get(0)?,row.get(1)?))).optional()?;
+        "SELECT seq,detail FROM events WHERE item=? AND actor=? AND kind='team_round' AND seq>? ORDER BY seq DESC LIMIT 1",
+        params![id,provider,after],|row|Ok((row.get(0)?,row.get(1)?))).optional()?;
     let Some((mut seq, raw)) = latest else {
         return Ok(None);
     };
@@ -618,7 +629,7 @@ impl Store {
             )?;
         }
         tx.commit()?;
-        Ok(Self { db })
+        Ok(Self { db, metrics: None })
     }
 
     fn write<T>(&mut self, f: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
@@ -684,6 +695,20 @@ impl Store {
         let mut goal = goals::view(&tx, id)?;
         if let Some(g) = &mut goal {
             g["discovery"] = discovery::current(&tx, id, true)?;
+            if let Some(last) = events.iter().rev().find(|e| e["kind"] == "team_round") {
+                let plan = &last["detail"]["roadmap"];
+                if !plan.is_null() {
+                    g["planCurrent"] = json!(
+                        last["seq"].as_i64().unwrap_or_default() > channels::boundary(&tx, id)?
+                            && plan["signal"] == g["signature"]
+                            && memory::unchanged(&tx, id)?
+                            && !matches!(
+                                g["intent"].as_str(),
+                                Some("收到补充材料" | "收到人工裁决" | "收到渠道快照")
+                            )
+                    );
+                }
+            }
         }
         let memory = if current["channel"] == "skill_demo"
             || current["archived"] == 1
@@ -780,7 +805,7 @@ impl Store {
     ) -> Result<()> {
         self.write(|tx| {
             idle(&item(tx, id)?)?;
-            let (seq, team) = previous_team(tx, id, provider)?.context("没有可停用的技能")?;
+            let (seq, team) = previous_team(tx, id, provider, 0)?.context("没有可停用的技能")?;
             ensure!(seq == revision, "技能已变化，请刷新后再试");
             let decision = tx.query_row(
                 "SELECT coalesce(max(seq),0) FROM events WHERE item=? AND kind='decision'",
@@ -804,8 +829,8 @@ impl Store {
         let Some(reviewer) = request else {
             return Ok(None);
         };
-        let (after, knowledge) = memory::context(&self.db, r)?;
-        let after = after.max(channels::boundary(&self.db, &r.item)?);
+        let (memory_after, knowledge) = memory::context(&self.db, r)?;
+        let after = memory_after.max(channels::boundary(&self.db, &r.item)?);
         // Only this conversation's completed turns, its human decisions and
         // this attempt. Failed or cancelled prompts never enter a later round.
         // Give human decisions a separate window so unrelated turns cannot
@@ -886,9 +911,8 @@ impl Store {
             "SELECT input FROM runs WHERE item=? AND (status='done' OR id=?) ORDER BY rowid LIMIT 1",
             params![r.item,r.id],|row|row.get(0))?
         };
-        let previous = previous_team(&self.db, &r.item, &r.provider)?
-            .filter(|(seq, _)| *seq > after)
-            .map(|(_, team)| team);
+        let mut previous =
+            previous_team(&self.db, &r.item, &r.provider, after)?.map(|(_, team)| team);
         // Keep only one delta in each committed event. A bounded lookup avoids
         // copying a growing history into every subsequent receipt and UI card.
         let mut query = self.db.prepare(
@@ -903,11 +927,21 @@ impl Store {
             samples.push(serde_json::from_str(&row?)?);
         }
         let objective = goals::view(&self.db, &r.item)?;
-        let hints: Value = if objective.is_some() {
-            let raw:String=self.db.query_row("SELECT coalesce(json_extract(detail,'$.discovery'),'[]') FROM events WHERE run=? AND kind='goal_signal'",[&r.id],|r|r.get(0))?;
-            serde_json::from_str(&raw)?
+        // Supply a bounded history of accepted checks only to the coordinator.
+        // Scope changes cut off the plan and the summary at the same boundary.
+        if let (Some(_), Some(team)) = (&objective, &mut previous) {
+            let checks = rows(&self.db,
+                "SELECT json_extract(detail,'$.issue') AS issue, json_extract(detail,'$.check.outcome') AS outcome,
+                    json_extract(detail,'$.check.proof') AS proof
+                 FROM events WHERE item=? AND actor=? AND kind='team_round' AND seq>?
+                 ORDER BY seq DESC LIMIT 5", params![r.item,r.provider,after])?;
+            team["recentChecks"] = json!(checks);
+        }
+        let (hints, strategy) = if objective.is_some() {
+            let (raw,strategy):(String,Option<String>)=self.db.query_row("SELECT coalesce(json_extract(detail,'$.discovery'),'[]'),json_extract(detail,'$.strategy') FROM events WHERE run=? AND kind='goal_signal'",[&r.id],|r|Ok((r.get(0)?,r.get(1)?)))?;
+            (serde_json::from_str(&raw)?, strategy)
         } else {
-            Value::Null
+            (Value::Null, None)
         };
         let demo = cfg!(test) && r.provider == "test-local";
         let sample = if objective.is_some() && demo {
@@ -925,7 +959,20 @@ impl Store {
         } else {
             (vec![], None)
         };
+        let channels = if objective.is_some() {
+            channels::capabilities(&self.db, &r.item)?
+        } else {
+            Vec::new()
+        };
+        let (review_trial, staffing) = match &objective {
+            Some(g) if !demo && reviewer.is_none() && strategy.is_none() => {
+                goals::strategy::choose(&self.db, r, g, memory_after, after)?
+            }
+            _ => (None, None),
+        };
         Ok(Some(crate::team::ContextData {
+            review_trial,staffing,
+            strategy,channels,
             snapshots,followup,
             provider:r.provider.clone(),reviewer,
             assignment:objective.as_ref().map(|g|json!({"sample":sample,"discovery":hints,"note":g["note"],"signal":g["signature"],"criterion":g["criterion"],"task":g["task"],"trigger":g["reason"],

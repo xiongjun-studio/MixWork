@@ -7,14 +7,18 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 
+mod capabilities;
 #[cfg(test)]
 mod demo;
+pub(crate) use capabilities::Channel;
 mod formatting;
 mod learning;
 mod lookup;
 mod organization;
 mod priority;
 mod repair;
+mod roadmap;
+pub(crate) mod staffing;
 pub(crate) use priority::Snapshot;
 mod skills;
 mod tools;
@@ -31,7 +35,21 @@ pub struct Source {
     pub text: String,
 }
 
+// Local evidence references only. No history or model-generated directives
+// from a different run are included in the prompt.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewTrial {
+    pub baseline: [i64; 2],
+    pub baseline_calls: [i64; 2],
+    pub passed: Vec<i64>,
+}
+
 pub struct ContextData {
+    pub(crate) staffing: Option<staffing::Advice>,
+    pub review_trial: Option<ReviewTrial>,
+    pub strategy: Option<String>,
+    pub channels: Vec<Channel>,
     pub snapshots: Vec<Snapshot>,
     pub followup: Option<Value>,
     pub knowledge: Vec<Value>,
@@ -53,7 +71,7 @@ pub trait Driver {
     fn infer(&self, provider: &str, stage: &str, prompt: &str) -> Result<String>;
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Task {
     key: String,
@@ -67,6 +85,12 @@ struct Task {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Plan {
+    #[serde(default, rename = "sourceRequest")]
+    source_request: Value,
+    #[serde(default)]
+    steps: Option<Vec<roadmap::Step>>,
+    #[serde(default, rename = "planChange")]
+    plan_change: String,
     #[serde(default)]
     priority: Value,
     #[serde(default)]
@@ -94,6 +118,8 @@ struct Opinion {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Check {
+    #[serde(default, rename = "sourceOk", skip_serializing)]
+    source_ok: Value,
     #[serde(default, skip_serializing)]
     related: Value,
     #[serde(
@@ -140,13 +166,10 @@ fn short(s: &str, max: usize) -> bool {
 }
 
 fn skill(key: &str) -> Option<&'static str> {
-    match key {
-        "clarify" => Some("区分原话、事实和假设。指出能缩小歧义的一条具体证据。"),
-        "challenge" => Some("寻找使首选解释失效的反例，给出可能受损的一方与停止条件。"),
-        "compare" => Some("用相同的验收标准比较两种可行安排，说明代价和可逆性。"),
-        "verify" => Some("从输入追到可观察的结果，给出可以判定通过或失败的最小检查。"),
-        _ => None,
-    }
+    capabilities::METHODS
+        .iter()
+        .find(|(id, _)| *id == key)
+        .map(|(_, description)| *description)
 }
 
 fn decode<T: serde::de::DeserializeOwned>(v: Value, stage: &str) -> Result<T> {
@@ -221,6 +244,7 @@ const ANSWER: &str = r#"答复对象为 {"title":"简短标题","summary":"摘�
 
 struct Session<'a> {
     driver: &'a dyn Driver,
+    brief: bool,
     primary: &'a str,
     review: Option<&'a str>,
     demo: bool,
@@ -265,7 +289,12 @@ impl Session<'_> {
         } else {
             ""
         };
-        let prompt = format!("{BASE}\n{instruction}{numbering}{lines}\n\n{data}");
+        let brevity = if self.brief {
+            "\n本轮请精简输出。仅保留必填字段、必要计划、验收结论及对应依据和异议。不要重复材料或展开过程。不得省略必要核对、放宽验收标准或改变权限。"
+        } else {
+            ""
+        };
+        let prompt = format!("{BASE}\n{instruction}{numbering}{lines}{brevity}\n\n{data}");
         self.driver.record(
             "team_step",
             title,
@@ -518,6 +547,7 @@ fn current_findings(reports: &[Value], review: bool) -> Value {
 pub fn run(mut ctx: ContextData, driver: &dyn Driver) -> Result<Value> {
     let mut session = Session {
         driver,
+        brief: ctx.strategy.as_deref() == Some("brief"),
         primary: &ctx.provider,
         review: None,
         demo: ctx.demo,
@@ -592,25 +622,66 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
     } else {
         instruction
     };
+    let mut roadmap = None;
+    let mut inventory = None;
     if autonomous {
-        if let Some(rows) = &sheet {
-            let available = library.available(rows);
-            if !available.is_empty() {
-                data["availableSkills"] = Value::Array(available);
-                instruction.push_str("\navailableSkills 是本事项已启用的逐行筛选技能适用范围。确实需要独立筛选时可为成员原样沿用其 focus、skill 和 tool，请勿照搬无关分工。能否应用由本机核对结果决定。");
-            }
+        instruction.push_str(roadmap::PLAN);
+        if ctx.strategy.as_deref() == Some("refocus") {
+            instruction.push_str("\n前两轮答复相同，待办没有减少。对照 recentChecks，聚焦本轮任务尚未确认的事实，换一个可验证的角度核对。不能仅换措辞重做。现有材料不足时明确指出缺少的证据，等待补充，不能擅自取消计划。");
         }
+        roadmap = Some(roadmap::Roadmap::load(&prev, &mut data)?);
+        let available = sheet
+            .as_ref()
+            .map(|s| library.available(s))
+            .unwrap_or_default();
+        if !available.is_empty() {
+            ctx.staffing = None;
+            data["availableSkills"] = json!(available);
+            instruction.push_str("\navailableSkills 是本事项已启用的逐行筛选技能适用范围。确实需要独立筛选时可为成员原样沿用其 focus、skill 和 tool，请勿照搬无关分工。能否应用由本机核对结果决定。");
+        }
+        let all =
+            capabilities::Catalog::new(&catalog, available, ctx.channels, ctx.reviewer.is_some());
+        data["capabilities"] = json!(all);
+        instruction.push_str(capabilities::PLAN);
+        instruction.push_str(capabilities::CHANNEL_STATES);
+        inventory = Some(all);
     }
-    let plan: Plan = decode(
-        session.ask("plan", "分析目标与证据缺口", &instruction, data)?,
-        "组建方案",
-    )?;
+    if let Some(advice) = &ctx.staffing {
+        advice.prompt(&mut data, &mut instruction);
+    }
+    let mut raw_plan = session.ask("plan", "分析目标与证据缺口", &instruction, data)?;
+    if let Some(all) = &inventory {
+        all.resolve(&mut raw_plan)?;
+    }
+    let standby = if autonomous {
+        raw_plan.as_object_mut().and_then(|o| o.remove("standby"))
+    } else {
+        None
+    };
+    let plan: Plan = decode(raw_plan, "组建方案")?;
+    let mut request = inventory
+        .as_ref()
+        .and_then(|c| c.request(&plan.source_request));
+    if !plan.source_request.is_null() && request.is_none() {
+        driver.record(
+            "source_skipped",
+            "来源建议无效或渠道已满，未改变权限",
+            &json!({}),
+        )?;
+    }
     validate_plan(&plan, &catalog)?;
+    ensure!(
+        autonomous || (plan.steps.is_none() && plan.plan_change.is_empty()),
+        "普通对话不能安排长期任务"
+    );
     if autonomous {
         ensure!(
             short(&plan.issue, 400) && short(&plan.criterion, 500),
             "无法确定本轮议题或验收标准，已暂停目标"
         );
+        if let Some(steps) = roadmap.as_mut() {
+            steps.propose(&plan)?;
+        }
         base["issue"] = json!(plan.issue);
         base["criterion"] = json!(plan.criterion);
     }
@@ -622,18 +693,45 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
             &json!({}),
         )?;
     }
-    let initial = plan.members.len();
-    let (bound, choices): (Vec<_>, Vec<_>) = plan
+    let (mut bound, mut choices): (Vec<_>, Vec<_>) = plan
         .members
         .iter()
         .chain(&plan.reserve)
         .map(|m| history.bind(m))
         .unzip();
+    let trial = ctx.staffing.and_then(|advice| {
+        advice.apply(
+            &plan,
+            standby.as_ref().and_then(Value::as_str),
+            &old,
+            &history,
+            &mut bound,
+            &mut choices,
+        )
+    });
+    let conditional = trial.as_ref().is_some_and(|t| t["method"].is_null());
+    let initial = plan.members.len() - usize::from(conditional);
     let principals = &bound[..initial];
+    let reserve = if conditional {
+        bound.get(initial)
+    } else {
+        plan.reserve.as_ref()
+    };
+    if let Some(t) = &trial {
+        driver.record(
+            "team_trial",
+            if conditional {
+                "调整成员为按需补位"
+            } else {
+                "调整成员核对方法"
+            },
+            t,
+        )?;
+    }
     driver.record(
         "team_plan",
         &format!("本轮召集 {} 位成员", initial),
-        &json!({"reason":plan.reason,"members":principals,"proposed":plan.members,"reserve":plan.reserve,"choices":choices[..initial],"assessment":assessment,"issue":plan.issue,"criterion":plan.criterion}),
+        &json!({"reason":plan.reason,"members":principals,"proposed":plan.members,"reserve":reserve,"choices":choices[..initial],"assessment":assessment,"issue":plan.issue,"criterion":plan.criterion}),
     )?;
     let mut reports = Vec::new();
     let mut owner = None;
@@ -773,7 +871,7 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
             },
         )
     });
-    let mut organization = json!({"initial":initial,"reserve":plan.reserve.as_ref().map(|t|&t.key),
+    let mut organization = json!({"initial":initial,"reserve":reserve.map(|t|&t.key),
         "activated":reports.len()>initial,"signals":signals,"authorized":ctx.reviewer,
         "reviewer":review_provider,"cross":session.review.is_some()});
     driver.record(
@@ -800,6 +898,9 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
         }
         data["owner"] = json!(owner);
         data["sources"] = json!(ctx.sources);
+        if let Some(steps) = &roadmap {
+            steps.for_review(&mut data, session.review.is_some(), plan.steps.is_some());
+        }
         if session.review.is_some() {
             organization::restrict_review(&mut data, &reports);
         }
@@ -816,8 +917,24 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
         } else {
             ""
         };
-        let rule = format!("{review_rule}{route}{extra}{matches}\n{}", skills::AUTHOR);
-        let review = session.assess(data, &rule, tasks, &mut answer)?;
+        let plan_rule = if autonomous { roadmap::REVIEW } else { "" };
+        let rule = format!(
+            "{review_rule}{route}{plan_rule}{extra}{matches}\n{}",
+            skills::AUTHOR
+        );
+        let rule = if let Some((source, proposal)) = &request {
+            data["sourceStatus"] = json!(source);
+            data["sourceRequest"] = json!(proposal);
+            format!(
+                "{rule}{}{}",
+                capabilities::REVIEW,
+                capabilities::CHANNEL_STATES
+            )
+        } else {
+            rule
+        };
+        let held = data.get("heldSteps").is_some();
+        let review = session.assess(data, &rule, tasks, &mut answer, ctx.review_trial.as_ref())?;
         if assessment.is_some() && review.priority_ok != Some(true) {
             assessment = None;
             driver.record(
@@ -826,6 +943,10 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
                 &json!({}),
             )?;
         }
+        ensure!(
+            review.outcome != "advance" || !held,
+            "交叉复核无法确认历史待办，已暂停推进"
+        );
         check = Some(review);
     }
     let useful = check
@@ -870,10 +991,42 @@ experience 列出同一事项相同问题的历史复核统计，仅供参考。
             }
         }
     }
+    let snapshot = match (roadmap, check.as_mut(), ctx.assignment.as_ref()) {
+        (Some(steps), Some(review), Some(assignment)) => Some(steps.commit(
+            review,
+            &assignment["signal"],
+            answer["question"].as_str().is_some_and(|q| !q.is_empty()),
+        )?),
+        _ => None,
+    };
+    if let (Some(_), Some(review)) = (&request, &check) {
+        if review.source_ok != true
+            || review.outcome != "wait"
+            || !review.access.is_null()
+            || answer["question"].as_str().is_some_and(|q| !q.is_empty())
+        {
+            request = None;
+            driver.record(
+                "source_skipped",
+                "未确认需要新增来源，沿用当前范围",
+                &json!({}),
+            )?;
+        }
+    }
     let next = check.as_ref().map(|c| c.next.as_str()).unwrap_or_default();
     answer["team"] = json!({"organization":organization,"issue":plan.issue,"criterion":plan.criterion,"autonomous":autonomous,"round":round,"reason":plan.reason,"reports":reports,"owner":owner,"voters":voters,
         "roster":roster,"samples":samples,"library":library,"skillEvents":library.events,
         "check":check,"next":next,"handoff":handoff,"demo":ctx.demo,"calls":if ctx.demo{0}else{session.calls}});
+    if let Some(all) = &inventory {
+        answer["team"]["capabilities"] =
+            all.snapshot(&reports, session.review.is_some(), &library.events);
+    }
+    if let Some((_, proposal)) = request {
+        answer["team"]["sourceRequest"] = json!(proposal);
+    }
+    if let Some(snapshot) = snapshot {
+        answer["team"]["roadmap"] = snapshot;
+    }
     if let Some(repair) = session.repair {
         driver.record("repair_done", "自动修正已通过复核", &repair)?;
         answer["team"]["repair"] = repair;
@@ -1009,6 +1162,9 @@ mod tests {
     #[test]
     fn invalid_members_are_rejected_before_any_inference() {
         let mut plan = Plan {
+            source_request: Value::Null,
+            steps: None,
+            plan_change: String::new(),
             priority: Value::Null,
             members: vec![task("dup"), task("DUP")],
             reserve: None,

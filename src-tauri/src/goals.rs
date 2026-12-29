@@ -4,7 +4,15 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Read, path::PathBuf};
 
+#[path = "goals/progress.rs"]
+mod progress;
+#[path = "goals/strategy.rs"]
+pub(super) mod strategy;
+
 const MINUTE: i64 = 60_000;
+pub(super) fn task_id(task: &str) -> String {
+    digest(&json!(task.split_whitespace().collect::<String>()))
+}
 pub(super) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS goals(
  item TEXT PRIMARY KEY REFERENCES items(id), target TEXT NOT NULL, criterion TEXT NOT NULL,
@@ -356,7 +364,7 @@ impl Store {
         );
         self.write(|tx| {
             let count = tx.execute(
-                "UPDATE goals SET note=?1,intent='收到补充材料',due=?2,version=version+1
+                "UPDATE goals SET note=?1,intent='收到补充材料',task='',due=?2,version=version+1
                 WHERE item=?3 AND version=?4 AND state='active' AND expires>?2 AND note!=?1",
                 params![note, at, id, version],
             )?;
@@ -382,7 +390,9 @@ impl Store {
             let next=at+g["period"].as_i64().unwrap()*MINUTE;
             let batch=channels::collect(tx,id,observed,at)?;
             if let Some(msg)=batch.blocked{
-                tx.execute("UPDATE goals SET due=?,observed=?,reason=?,task='' WHERE item=?",params![next,at,msg,id])?;
+                // A temporary failure of an original source must not discard an
+                // approved next step. Recheck its signature and memory on recovery.
+                tx.execute("UPDATE goals SET due=?,observed=?,reason=?,task=CASE WHEN ? THEN '' ELSE task END WHERE item=?",params![next,at,msg,batch.configured,id])?;
                 journal(tx,id,"goal_unavailable",msg,json!({"next":next}))?;
                 if !batch.configured{memory::fields::observe(tx,id,"goal_signal",tx.last_insert_rowid(),None)?;}
                 return Ok(changed(None))
@@ -397,8 +407,9 @@ impl Store {
                 digest(&json!([identity,g["note"],decision]))
             }else{digest(&json!([material.trim(),g["note"],decision]))};
             let changed_input=g["signature"]!=signature;
-            let task=if changed_input || !memory::unchanged(tx,id)?{""}else{g["task"].as_str().unwrap_or_default()};
-            let issue=digest(&json!(task.split_whitespace().collect::<String>()));
+            let same_basis=!changed_input && memory::unchanged(tx,id)?;
+            let task=if !same_basis{""}else{g["task"].as_str().unwrap_or_default()};
+            let issue=task_id(task);
             let epoch=g["epoch"].as_i64().unwrap();
             let duplicate:bool=tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM goal_runs WHERE item=? AND epoch=? AND signal=? AND issue=?)",
@@ -409,7 +420,12 @@ impl Store {
             // Keep the original rows and the epoch, including all budget usage.
             let retry = g["intent"] == "重试中断的核对";
             if !retry && (duplicate || suppressed || (!changed_input && task.is_empty())){
-                let msg=if suppressed{"渠道已更新，等待新材料"}else if duplicate&&!task.is_empty(){"后续任务重复，等待新证据"}else{"材料没有变化，继续等待"};
+                let msg=match g["reason"].as_str(){
+                    Some(held @ (progress::HOLD | progress::STALLED)) if same_basis=>held,
+                    _ if suppressed=>"渠道已更新，等待新材料",
+                    _ if duplicate&&!task.is_empty()=>"后续任务重复，等待新证据",
+                    _=>"材料没有变化，继续等待",
+                };
                 tx.execute("UPDATE goals SET due=?,observed=?,task='',intent='',signature=?,reason=? WHERE item=?",
                     params![next,at,signature,msg,id])?;
                 journal(tx,id,"goal_idle",msg,json!({"next":next,"signal":signature,"changed":changed_input}))?;
@@ -431,16 +447,19 @@ impl Store {
                 material,g["note"].as_str().unwrap(),if task.is_empty(){"判断当前差距并推进一项可核对的只读工作"}else{task},g["target"].as_str().unwrap());
             // Correlate only an explicit replay of exactly the last failed input.
             // A newer observation is a separate evaluation, not a receipt for it.
-            let retry_of: Option<String> = if retry && !changed_input && memory::unchanged(tx,id)? {
+            let retry_of: Option<String> = if retry && same_basis {
                 tx.query_row("SELECT id FROM runs WHERE rowid=(SELECT max(rowid) FROM runs WHERE item=?1)
-                    AND status='failed' AND provider=?2 AND input=?3",params![id,provider,input], |r| r.get(0)).optional()?
+                    AND status='failed' AND provider=?2 AND input=?3
+                    AND EXISTS(SELECT 1 FROM events e WHERE e.run=runs.id AND e.kind='goal_signal' AND e.seq>?4)",
+                    params![id,provider,input,channels::boundary(tx,id)?], |r| r.get(0)).optional()?
             } else { None };
+            let strategy=progress::strategy(tx,id,task,retry_of.as_deref())?;
             tx.execute("INSERT INTO runs VALUES(?,?,?,?,?,'queued',NULL)",params![run,id,provider,input,at])?;
             tx.execute("INSERT INTO goal_runs VALUES(?,?,?,?,?)",params![run,id,epoch,signature,issue])?;
             tx.execute("UPDATE goals SET state='running',version=version+1,used=used+1,observed=?,due=NULL,reason=?,
                 intent='',signature=?,task=? WHERE item=?",params![at,trigger,signature,task,id])?;
             tx.execute("UPDATE items SET state='queued',updated=?,error='' WHERE id=?",params![at,id])?;
-            append(tx,id,Some(&run),"目标调度","goal_signal",trigger,&json!({"text":input,"sample":material,"note":g["note"],"signal":signature,"task":task,"retryOf":retry_of,
+            append(tx,id,Some(&run),"目标调度","goal_signal",trigger,&json!({"text":input,"sample":material,"note":g["note"],"signal":signature,"task":task,"retryOf":retry_of,"strategy":strategy,
                 "channels":batch.sources,"discovery":discovery::current(tx,id,false)?,"source":g["source"],"used":g["used"].as_i64().unwrap()+1,"budget":g["budget"]}))?;
             if !batch.configured && g["source"]=="file" {memory::fields::observe(tx,id,"goal_signal",tx.last_insert_rowid(),Some(&material))?;}
             append(tx,id,Some(&run),"目标调度","team_start","按长期目标授权召集成员",&json!({"provider":provider,"reviewer":g["reviewer"]}))?;
@@ -516,6 +535,7 @@ pub(super) fn finish(
         .and_then(|v| v["next"].as_str())
         .unwrap_or_default();
     let expired = g["expires"].as_i64().unwrap() <= at;
+    let mut progress = Value::Null;
     let (state, msg) = if expired {
         ("expired", "目标授权到期")
     } else if status == "cancelled" {
@@ -526,21 +546,39 @@ pub(super) fn finish(
         ("decision", "等待人工裁决")
     } else if route == "complete" {
         ("done", "复核判定目标已完成")
-    } else if g["used"] == g["budget"] {
-        ("spent", "已达到授权轮次上限")
-    } else if route == "advance" {
-        ("active", "已有下一项任务")
     } else {
-        ("active", "等待新证据")
+        if route == "advance" {
+            if let Some(answer) = result {
+                progress = progress::assess(tx, r, &g, answer, pending)?;
+            }
+        }
+        if g["used"] == g["budget"] {
+            ("spent", "已达到授权轮次上限")
+        } else if let Some(reason) = progress["reason"].as_str() {
+            ("active", reason)
+        } else if route == "advance" {
+            ("active", "已有下一项任务")
+        } else {
+            ("active", "等待新证据")
+        }
+    };
+    let failure = if state == "failed" {
+        progress::failure(tx, r)?
+    } else {
+        Value::Null
     };
     let task = if state == "failed" {
         // Re-evaluate this assignment on retry only if its inputs are unchanged.
         g["task"].as_str().unwrap_or_default()
-    } else if route == "advance" && state != "decision" {
+    } else if route == "advance"
+        && matches!(state, "active" | "spent")
+        && progress["action"] != "wait"
+    {
         pending
     } else {
         ""
     };
+    let adaptation = strategy::evaluate(tx, r, state, &progress, result.map(|v| &v["team"]))?;
     let due = (state == "active").then_some(at + g["period"].as_i64().unwrap() * MINUTE);
     tx.execute(
         "UPDATE goals SET state=?,task=?,due=?,reason=?,version=version+1 WHERE item=?",
@@ -557,7 +595,7 @@ pub(super) fn finish(
         "目标调度",
         "goal_outcome",
         msg,
-        &json!({"state":state,"task":task,"next":due,"used":g["used"],"budget":g["budget"],"review":reviewed}),
+        &json!({"state":state,"task":task,"next":due,"used":g["used"],"budget":g["budget"],"review":reviewed,"progress":progress,"failure":failure,"adaptation":adaptation}),
     )?;
     Ok(())
 }
@@ -575,7 +613,7 @@ mod tests {
         }
     }
 
-    fn config() -> GoalSpec {
+    pub(super) fn config() -> GoalSpec {
         GoalSpec {
             target: "减少交接遗漏".into(),
             criterion: "统计遗漏记录".into(),
@@ -589,7 +627,7 @@ mod tests {
             nonce: "first".into(),
         }
     }
-    fn tick(s: &mut Store, at: i64) -> Result<()> {
+    pub(super) fn tick(s: &mut Store, at: i64) -> Result<()> {
         let w = s.goal_wake(at)?.context("expected due goal")?;
         let obs = w.observe();
         s.goal_apply(w, obs, at)?;
@@ -598,7 +636,7 @@ mod tests {
     fn answer(s: &mut Store, r: &Run) -> Result<Value> {
         crate::team::run(s.team_context(r)?.unwrap(), &Local)
     }
-    fn get(s: &Store, id: &str) -> Value {
+    pub(super) fn get(s: &Store, id: &str) -> Value {
         view(&s.db, id).unwrap().unwrap()
     }
     fn complete(s: &mut Store) -> Result<()> {
@@ -1082,7 +1120,7 @@ mod tests {
         s.finish(&r, "done", "", Some(&a), None)?;
         drop(s);
         let mut s = Store::open(&path, false)?;
-        let (_, team) = previous_team(&s.db, &id, "test-local")?.unwrap();
+        let (_, team) = previous_team(&s.db, &id, "test-local", 0)?.unwrap();
         assert_eq!(team["round"], 5);
         assert_eq!(team["library"]["entries"][0]["passed"], 2);
         assert_eq!(
@@ -1093,3 +1131,15 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "goals/plan_tests.rs"]
+mod plan_tests;
+
+#[cfg(test)]
+#[path = "goals/progress_tests.rs"]
+mod progress_tests;
+
+#[cfg(test)]
+#[path = "goals/metrics_tests.rs"]
+mod metrics_tests;

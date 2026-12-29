@@ -138,6 +138,19 @@ impl History {
             .collect()
     }
 
+    pub fn eligible(&self, focus: &str, pair: &Binding) -> bool {
+        self.stats(focus, pair).score >= 0
+    }
+
+    pub fn exact(&self, proposed: &Task, skill: &str, reason: &str) -> (Task, Value) {
+        let mut task = proposed.clone();
+        task.skill = skill.into();
+        task.alternatives.clear();
+        let info = json!({"initial":proposed.primary(),"before":self.stats(&task.focus,&proposed.primary()),
+            "changed":proposed.skill!=task.skill,"stats":self.stats(&task.focus,&task.primary()),"reason":reason});
+        (task, info)
+    }
+
     pub fn bind(&self, proposed: &Task) -> (Task, Value) {
         let mut selected = proposed.primary();
         let mut best = self.stats(&proposed.focus, &selected);

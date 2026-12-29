@@ -696,7 +696,9 @@ fn read_pipe(mut pipe: impl Read + Send + 'static, stderr: bool, tx: mpsc::SyncS
 
 fn check_running(cancel: &AtomicBool, deadline: Instant) -> Result<()> {
     ensure!(!cancel.load(Ordering::Acquire), "调用已取消");
-    ensure!(Instant::now() < deadline, "CLI 响应超时，已停止本次调用。");
+    if Instant::now() >= deadline {
+        return Err(DeliveryIssue("timeout", "CLI 响应超时，已停止本次调用。".into()).into());
+    }
     Ok(())
 }
 
@@ -754,7 +756,13 @@ fn execute(
             Ok(PipeEvent::Error(msg)) => bail!(msg),
             Ok(PipeEvent::Chunk { stderr, bytes }) => {
                 size += bytes.len();
-                ensure!(size <= LIMIT, "CLI 输出超过 2 MiB，已停止本次调用。");
+                if size > LIMIT {
+                    return Err(DeliveryIssue(
+                        "output_limit",
+                        "CLI 输出超过 2 MiB，已停止本次调用。".into(),
+                    )
+                    .into());
+                }
                 if stderr {
                     output.diagnostic.push_str(&String::from_utf8_lossy(&bytes));
                     if output.diagnostic.len() > 8192 {

@@ -1,10 +1,13 @@
 import {attachmentUI,snapshot} from './attachments.js'
 const $=s=>document.querySelector(s)
 const desktop=window.__TAURI__
+const windows=navigator.userAgentData?.platform==='Windows'||navigator.platform?.startsWith('Win')
+if(windows)document.documentElement.classList.add('windows')
 const entryName=desktop?'桌面工作台':'本机网页'
 const page=$('#page'),panel=$('#panel'),aside=$('#inspector')
 const esc=s=>String(s??'').replace(/[<>&"']/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[ch]))
 const icon=(name,size=18)=>'<svg width="'+size+'" height="'+size+'" aria-hidden="true"><use href="/icons.svg#'+name+'"/></svg>'
+const fileChoice=(windows?icon('FileInput',16):'')+'选择文件'
 const btn=(act,title,ico,cls='iconbtn')=>`<button type="button" class="${cls}" data-act="${act}" title="${title}" aria-label="${title}">${icon(ico)}</button>`
 const status={draft:'设计草案',queued:'排队中',running:'分析中',done:'已完成',decision:'等你决定',failed:'未完成',cancelled:'已取消'}
 const glyph={layers:'Layers3',sprout:'Sprout',network:'Network',orbit:'Orbit',idea:'MessageCircle'}
@@ -125,7 +128,7 @@ function goalSetup(follow){
         <label>检查间隔<select id="goalPeriod">${choices([1,15,60,360],15,cadence)}</select></label>
         <div id="goalReviewerRow"></div>
       </div>
-      <div id="goalFileRow" hidden><label for="goalFile">本机文件</label><div class="row"><input id="goalFile" placeholder="选择 .md 或 .txt 文件，也可输入绝对路径"><button class="soft" data-act="goal-pick">选择文件</button></div></div>
+      <div id="goalFileRow" hidden><label for="goalFile">本机文件</label><div class="row"><input id="goalFile" placeholder="选择 .md 或 .txt 文件，也可输入绝对路径"><button class="soft" data-act="goal-pick">${fileChoice}</button></div></div>
     </details>
     <p class="goal-info" role="status"></p>
   </div>
@@ -167,21 +170,84 @@ function goalSetup(follow){
   panel.showModal()
   $('#goalTarget').focus()
 }
+function goalInterruption(g){
+  if(g.state!=='failed'||!detail||detail.goal?.item!==g.item)return ''
+  const failure=detail.events.findLast(e=>e.kind==='goal_outcome')?.detail.failure
+  if(!failure)return ''
+  const repeated=failure.count>1?`同一份材料已连续中断 ${failure.count} 次。`:''
+  if(failure.kind==='login')return repeated+'请先恢复服务登录，再重试本轮。'
+  if(failure.kind==='not_started')return repeated+'请先确认分析服务已安装且可以启动。'
+  if(['timeout','output_limit'].includes(failure.kind)){
+    const why=failure.kind==='timeout'?'等待答复超时。':'服务返回的内容过长。'
+    return repeated+why+(repeated?'建议先检查服务或缩小材料范围，避免重复计费。':'请先确认原请求的处理情况。确认重试相同材料时，会要求服务精简输出。')
+  }
+  return repeated?repeated+'请先查看中断原因，避免重复计费。':''
+}
 function goalProgress(g){
   if(g.provider==='preview')return '旧版演示已停止，记录已保留。如需继续，请用已选的模型服务新建目标。'
   if(g.state==='paused')return '已停止检查，恢复跟进后才会继续。'
   if(g.state==='expired')return '跟进时间已到。如需继续，请重新授权。'
   if(g.state==='spent')return '已用完本次授权的轮次。如需继续，请重新授权。'
   if(g.state==='decision')return '请在下方选择或填写你的决定。'
-  if(g.state==='failed')return '已暂停自动跟进。请先查看下方的中断原因，再决定是否重试。'
+  if(g.state==='failed')return goalInterruption(g)||'已暂停自动跟进。请先查看下方的中断原因，再决定是否重试。'
   if(g.state==='active'){
     if(g.reason?.includes('未能读取'))return g.reason
+    if(g.planCurrent===false&&g.task)return '依据已变化，将在下次检查时重新判断。'
     if(g.task)return '下一步　'+g.task
+    if(g.reason?.includes('等待新材料后再继续'))return g.reason
     if(!g.enabledCount&&g.used&&/等待新证据|材料没有变化|等待新材料/.test(g.reason))
       return g.channelCount?'所有来源已停用。你可以补充新信息，或重新启用来源。':'正在等你补充新信息。也可以添加信息来源，让系统自动检查。'
     if(g.reason==='等待新证据')return '正在等待来源更新。有新材料时再分析。'
   }
   return g.reason||'正在读取首批材料'
+}
+function reviewAdjustment(a){
+  if(!a)return ''
+  const [first,second]=a.baselineCalls
+  const before=first===second?`每轮调用 ${first} 次`:`分别调用 ${first}、${second} 次`
+  if(a.kind==='team')return `<div>协作调整　${esc(a.message)}</div>
+    <div>调整前连续两轮有一位成员的贡献未获认可，${esc(before)}。本轮调用 ${esc(a.calls)} 次。</div>`
+  return `<div>复核调整　${esc(a.message)}</div>
+    <div>调整前连续两轮因格式问题重新复核，${esc(before)}。本轮调用 ${esc(a.calls)} 次。</div>`
+}
+function goalPlanBody({goal:g,events}){
+  const outcomes=new Map(events.filter(e=>e.kind==='goal_outcome').map(e=>[e.run,e.detail]))
+  const rounds=events.filter(e=>e.kind==='team_round'&&e.detail?.autonomous)
+  const last=rounds.at(-1)?.detail
+  if(!last)return empty('计划尚未生成','首轮复核通过后可查看。')
+  const plan=last.roadmap,active=g.planCurrent&&g.state!=='done'
+  const pending=plan.pending
+  const queue=active&&g.task&&!pending.length?[{task:g.task}]:pending
+  const running=g.state==='running'
+  const waiting=g.state==='active'&&!g.task&&last.check.outcome==='wait'
+  const next=['active','running'].includes(g.state)&&g.task&&queue[0]?.task===g.task
+  const status=g.state==='done'?'目标已结束，以下为过去的核对记录。':
+    !g.planCurrent?'材料或可用范围已有变化，原计划仅供回顾。':
+    waiting&&last.check.next?'等待补充　'+last.check.next:
+    running?'正在核对，复核通过后更新计划。':goalProgress(g)
+  return `<h3>${esc(g.target)}</h3>
+    ${g.criterion?`<p>完成标准　${esc(g.criterion)}</p>`:''}
+    ${active&&next&&!running?'':`<p class="plan-status" role="status">${esc(status)}</p>`}
+    ${active&&queue.length?`<h3>后续安排</h3><ol class="plan-steps">
+      ${queue.map((step,i)=>`<li class="${!i&&next?'upcoming':''}"><span>${i+1}</span>
+        <div><strong>${!i&&next?(running?'核对中':'下一步')+' · ':''}${esc(step.task)}</strong>
+        ${step.criterion?`<small>${esc(step.criterion)}</small>`:''}</div></li>`).join('')}</ol>
+      ${queue.length>g.budget-g.used+(running?1:0)?'<p>剩余轮次可能不足。用完后会暂停，等待你重新授权。</p>':''}`:''}
+    <h3>核对记录 · ${rounds.length} 轮</h3>
+    ${rounds.reverse().map(({detail:d,seq,run},i)=>`<details data-plan-seq="${seq}" ${!i?'open':''}>
+      <summary>第 ${rounds.length-i} 轮　${esc(d.issue)}</summary>
+      <div>${esc(d.criterion)}</div>
+      ${d.check?.proof?`<blockquote>${esc(d.check.proof)}</blockquote>`:''}
+      ${outcomes.get(run)?.progress?`<div>跟进调整　${esc(outcomes.get(run).progress.reason)}</div>`:''}
+      ${reviewAdjustment(outcomes.get(run)?.adaptation)}
+      ${d.roadmap?.change?`<div>调整原因　${esc(d.roadmap.change)}</div>`:''}
+      ${(i||!active)&&d.roadmap?.pending?.length?`<div>当时的安排　${d.roadmap.pending.map(s=>esc(s.task)).join(' → ')}</div>`:''}
+      </details>`).join('')}`
+}
+function goalPlan(){
+  panel.innerHTML=`<div class="ptop"><h2>跟进计划</h2>${btn('close','关闭','X')}</div>
+    <div id="goalPlan" class="settingsbody">${goalPlanBody(detail)}</div>`
+  panel.showModal()
 }
 function goalPanel(g,archived){
   const renew=g.used>=g.budget||g.state==='expired'||Date.now()>=g.expires
@@ -190,6 +256,7 @@ function goalPanel(g,archived){
   const next=g.state==='active'&&(g.enabledCount||g.task)&&g.due&&g.due<g.expires
   const timing=g.state==='active'?(next?'下次检查 '+fmt(g.due):'跟进至 '+fmt(g.expires)):''
   const summary=archived?'已归档。恢复对话后可查看目标设置。':goalProgress(g)
+  const plan=g.planCurrent!=null?`<button type="button" class="plan-entry" data-act="goal-plan">${icon('ListTodo',14)}跟进计划</button>`:''
   const hints=g.discovery
   const discovery=hints?.total||hints?.absent?`<button type="button" data-act="goal-discovery" class="discovery-entry">${icon('Search',13)}${hints.total?'发现线索 · '+hints.total+' 条':hints.absent+' 条线索未再出现'}${icon('ChevronRight',13)}</button>`:''
   return `<div class="goal-strip"><div class="goal-line">
@@ -197,7 +264,7 @@ function goalPanel(g,archived){
       <small>${g.used} / ${g.budget} 轮</small>
       <span class="goal-actions">${controls}${btn('goal-info','目标详情','SlidersHorizontal')}</span></div>
     <p title="${esc(summary)}">${esc(summary)}</p>
-    <small>${esc(selectedName(g.provider))}${g.provider==='preview'?'':`　·　<button class="goal-sources" data-act="goal-sources" title="管理信息来源">${icon('Cable',13)}${esc(g.channelCount?goalSources(g):g.state==='active'?'添加信息来源':'信息来源')}</button>${timing?'　·　'+timing:''}`}</small>${discovery}</div>`
+    <small>${esc(selectedName(g.provider))}${g.provider==='preview'?'':`　·　<button class="goal-sources" data-act="goal-sources" title="管理信息来源">${icon('Cable',13)}${esc(g.channelCount?goalSources(g):g.state==='active'?'添加信息来源':'信息来源')}</button>${timing?'　·　'+timing:''}`}</small>${plan}${discovery}</div>`
 }
 function discoveryBody(hints){
   if(!hints?.total&&!hints?.absent)return empty('当前没有可展示的线索','观察材料或可用范围已经变化。')
@@ -239,6 +306,7 @@ function goalDetails(g,action){
     ${desktop&&!confirm?`<div class="goal-folder">${storageButton('goal','打开目标资料夹')}<small>仅存放本地文件，需另选观察来源。</small></div>`:''}
     ${g.provider!=='preview'&&!confirm&&g.channelCount!=null?`<button class="channel-entry" data-act="goal-channels">${icon('Cable',17)}信息渠道<small>${g.enabledCount} / ${g.channelCount} 已启用</small>${icon('ChevronRight',15)}</button>`:''}
     ${[['观察来源',goalSources(g,true)],['分析方式',selectedName(g.provider)],['交叉复核',g.reviewer?'按需使用 '+selectedName(g.reviewer):'关闭'],['检查间隔',cadence(g.period)],['已用轮次',g.used+' / '+g.budget],['上次观察',g.observed?fmt(g.observed,true):'尚未观察'],['授权截止',fmt(g.expires,true)],['最近状态',g.reason],['后续任务',g.task]].filter(([,v])=>v).map(([k,v])=>`<div class="goal-field"><small>${k}</small><span>${esc(v)}</span></div>`).join('')}
+    ${retry&&goalInterruption(g)?`<p class="goal-info">${esc(goalInterruption(g))}</p>`:''}
     <p class="goal-info">${esc(message)}</p>
     ${confirm?`<button class="primary" data-act="goal-confirm" data-version="${g.version}" data-action="${action}">确认${heading}</button>`:g.state!=='done'&&!detail.item.archived?'<button class="soft" data-act="goal-stop">结束目标</button>':''}
   </div>`
@@ -264,7 +332,13 @@ async function goalAction(b){
     if(reading)leaveReader(false)
     return goalChannels()
   }
+  if(act==='connect'){
+    const suggestion=activeRequest()
+    if(!suggestion||suggestion.run!==b.dataset.run)return tip('目标已更新，请查看最新一轮')
+    return goalChannels(suggestion)
+  }
   if(act==='channels')return goalChannels()
+  if(act==='plan')return goalPlan()
   if(act==='discovery')return goalDiscovery()
   if(act==='return')return leaveReader()
   if(act==='supply')return supplyMaterial(b.dataset.run)
@@ -340,7 +414,7 @@ function channelEventId(){
   bytes[8]=bytes[8]&63|128
   return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('')
 }
-async function goalChannels(){
+async function goalChannels(suggestion){
   const id=selected
   panel.innerHTML=`<div class="ptop"><div class="channel-bar">${btn('goal-info','返回目标详情','ChevronLeft')}<h2>信息渠道</h2></div>${btn('close','关闭','X')}</div>
     <div id="goalChannels" class="settingsbody goal-editor"><div id="channelBody">正在读取…</div><div class="channel-error" role="alert"></div></div>`
@@ -389,11 +463,11 @@ async function goalChannels(){
     const sequence=(current.seq||0)+1
     const example=JSON.stringify({id,key:current.key,revision:current.revision,input:{schema:'mixwork.input/v1',eventId:channelEventId(),sequence,operation:'snapshot',text:'替换为完整材料'}},null,2)
     const field=(label,v)=>`<dt>${label}</dt><dd>${esc(v)}</dd>`
-    return `<dl class="channel-identity">
+    return `<details class="channel-example" ${canInput(current)?'':'open'}><summary>用其他工具投递 · 接入信息与示例</summary>
+      <dl class="channel-identity">
       ${field('目标 id',id)}${field('渠道 key',current.key)}${field('版本 revision',current.revision)}${field('下一序号',sequence)}
       ${field('协议','mixwork.input/v1')}</dl>
       <small>本机服务运行时，用 <code>MixWork --mixwork-input</code> 从标准输入接收一条 JSON。</small>
-      <details class="channel-example"><summary>查看 JSON 投递示例</summary>
         <p>每份新快照使用新的事件编号和递增序号。未收到回执时，请原样重试。</p>
         <textarea readonly aria-label="投递示例" rows="11">${esc(example)}</textarea></details>
       ${canInput(current)?`<label>操作<select id="channelOperation"><option value="snapshot">投递完整快照</option><option value="clear">清空当前快照</option></select></label>
@@ -413,7 +487,7 @@ async function goalChannels(){
         <p id="channelDescription"></p>
         <label>名称<input id="channelLabel" maxlength="40" value="${esc(current?.label)}"></label>
         <div id="channelPathRow"><label for="goalFile">文件路径</label><div class="row"><input id="goalFile" placeholder="选择文件或填写绝对路径" value="${esc(current?.location)}">
-        <button class="soft" data-act="goal-pick">选择文件</button></div></div>`:input?inbox():`<p>${esc(type?.label||current.kind)} ${esc(current.location)}</p>`}
+        <button class="soft" data-act="goal-pick">${fileChoice}</button></div></div>`:input?inbox():`<p>${esc(type?.label||current.kind)} ${esc(current.location)}</p>`}
       ${stops?'<div class="channel-caution">同时中止当前轮次并暂停目标，已发送的材料无法收回。</div>':''}
       ${input?'':`<p>渠道变更后，旧材料留档，后续不再带入旧对话和成员经验。${reset&&type?.config==='inbox'?'原快照停止使用，之后需重新投递。':''}</p>`}
       ${notice()}
@@ -473,6 +547,8 @@ async function goalChannels(){
     saving=true
     body.inert=true
     try{
+      const newInbox=suggestion?.kind==='inbox'&&mode==='add'&&$('#channelKind').value==='inbox'
+        &&!data.channels.some(ch=>ch.kind==='inbox')
       let message='渠道配置已更新'
       if(mode==='input')message=await send()
       else data=await request('channel_change',{id,version:data.version,change:change()})
@@ -481,6 +557,13 @@ async function goalChannels(){
       if(mode!=='input')show()
       saving=false
       await load(true)
+      if(newInbox&&alive()&&mode==='list'){
+        const inboxes=data.channels.filter(ch=>ch.kind==='inbox')
+        if(inboxes.length===1&&canInput(inboxes[0])){
+          show('input',inboxes[0])
+          root.scrollTop=0
+        }
+      }
       await refresh(true)
     }catch(e){if(alive())fail(e.message)}
     finally{body.inert=false;saving=false}
@@ -505,6 +588,18 @@ async function goalChannels(){
   })
   refreshChannels=load
   await load(true)
+  if(!suggestion||!alive()||!data||mode!=='list'||!writable()||data.state!=='active'
+    ||activeRequest()?.run!==suggestion.run||data.version!==detail.goal.version)return
+  const type=kindOf(suggestion.kind)
+  if(!type)return
+  const matches=data.channels.filter(ch=>ch.kind===type.kind)
+  if(!matches.length&&data.channels.length<8){
+    show('add')
+    $('#channelKind').value=type.kind
+    settings(type)
+  }else if(matches.length===1&&type.config==='inbox'&&canInput(matches[0])){
+    show('input',matches[0])
+  }
 }
 
 function sidebar(){
@@ -630,12 +725,24 @@ async function readEvidence(from,seq,lines=[]){
 
 // Do not turn an earlier need into a live prompt after an observation was
 // withdrawn, a new submission arrived or a newer round failed.
-function activeNeed(){
+function currentGoalRound(){
   const g=detail?.goal
   if(!g||g.state!=='active'||g.used>=g.budget||g.expires<=Date.now()||detail.item.archived)return
   const last=detail.events.findLast(e=>['goal_signal','goal_note','goal_unavailable','goal_outcome','channel_change','channel_sample','channel_error','decision'].includes(e.kind))
   if(last?.kind!=='goal_outcome'||last.detail.state!=='active')return
-  const a=detail.events.findLast(e=>e.run===last.run&&e.kind==='team_round')?.detail.assessment
+  return detail.events.findLast(e=>e.run===last.run&&e.kind==='team_round')
+}
+function activeRequest(last=currentGoalRound()){
+  if(!last||!detail.goal.planCurrent)return
+  const request=last.detail.sourceRequest
+  const source=last.detail.capabilities?.available.channel.find(c=>c.id===request?.kind)
+  if(!request||!source)return
+  const action=source.state==='not_connected'?({inbox:'添加接收渠道',file:'选择文本文件',workspace:'接入本机统计'}[source.id]||'添加渠道'):
+    source.state==='paused'?'管理已暂停渠道':source.id==='inbox'?'向已有渠道投递':'查看已有渠道'
+  return {...request,action,run:last.run}
+}
+function activeNeed(last=currentGoalRound()){
+  const a=last?.detail.assessment
   if(!['evidence','capability'].includes(a?.gap))return
   // Keep the historical card intact. A changed basis cannot supply live hints.
   const lookup=a.lookup
@@ -650,7 +757,7 @@ function activeNeed(){
 }
 function supplyMaterial(run){
   if(reading)leaveReader(false)
-  const need=activeNeed()
+  const need=activeRequest()||activeNeed()
   const field=$('.dock form[data-form="goalNote"] textarea')
   if(!field||!run||need?.run!==run)return tip('目标已更新，请查看最新一轮')
   $('#conversation').scrollTop=$('#conversation').scrollHeight
@@ -917,6 +1024,23 @@ function repairSummary({repair,calls}){
   </section>`
 }
 
+function capabilitySummary({capabilities,sourceRequest}){
+  if(!capabilities)return ''
+  const {available,used}=capabilities
+  const names={verify:'验收',compare:'比较',challenge:'反证',clarify:'澄清',primary:'主服务',review:'交叉复核'}
+  const states={ready:'已接入',waiting:'待接收或检查',paused:'已暂停',not_connected:'未接入',full:'已达上限'}
+  const groups=['cli','tool','method','learned']
+  const labels=enabled=>groups.flatMap(group=>available[group].filter(c=>used.includes(group+'.'+c.id)===enabled)
+    .map(c=>esc(names[c.id]||c.label))).join('、')
+  const source=available.channel.find(c=>c.id===sourceRequest?.kind)
+  return `<div class="round-capabilities">
+    <p><b>实际使用</b>　${labels(true)}</p>
+    <p>可用但未使用　${labels(false)||'无'}</p>
+    <p>本轮渠道　${available.channel.map(c=>esc(c.label)+'（'+esc(states[c.state])+'）').join('、')}</p>
+    ${source?`<p>建议通过${esc(source.label)}补充${esc(sourceRequest.need)}，用于${esc(sourceRequest.purpose)}。本轮未变更渠道。</p>`:''}
+  </div>`
+}
+
 function teamSummary(e,goalRound){
   const d=e.detail
   const owner=d.owner?esc(d.owner)+' 负责答复':'直接答复'
@@ -941,7 +1065,7 @@ function teamSummary(e,goalRound){
     <span class="team-icon">${icon('Network',18)}</span><div><strong>第 ${esc(goalRound??d.round)} 轮协作 · ${owner}${d.repair?'<span class="repair-badge">已自动修正</span>':''}</strong>
     <small>${d.reports.length?d.reports.length+' 位成员　·　':''}${d.demo?'旧版记录，未调用模型':d.organization?.cross?'共调用 '+d.calls+' 次 · 交叉复核':esc(selectedName(e.actor))+' 调用 '+d.calls+' 次'}${d.check?'　·　已复核':''}${d.skillEvents?.length?" · 技能"+skillActions[d.skillEvents.at(-1).action]:learningSummary(d.reports)}</small></div>${icon('ChevronDown',16)}</summary>
     <div class="team-body">
-      ${repairSummary(d)}
+      ${repairSummary(d)}${capabilitySummary(d)}
       ${d.issue?`<p><b>议题</b>　${esc(d.issue)}</p><p class="team-reason">验收标准　${esc(d.criterion)}</p>`:''}${prioritySummary(e)}<p class="team-reason">${esc(d.reason)}</p>${organizationSummary(d)}${skillChanges(e)}${members}${resting}
       ${d.check?`<div class="team-review"><b>${icon('CircleCheck',15)}复核结论</b><p>${esc(d.check.reason)}</p></div>`:''}
       ${d.next?`<p class="team-next">下次关注　${esc(d.next)}</p>`:''}
@@ -1222,7 +1346,7 @@ function providerEditor(p){
     ${p.bound?'<p class="goal-info">仍有关联任务或目标，只能调整名称、超时和并发数。</p>':''}
     <label>服务名称<input id="providerLabel" maxlength="64" required value="${esc(p.label)}" placeholder="例如，研发助手"></label>
     <label for="providerCommand">CLI 可执行文件</label>
-    <div class="row"><input id="providerCommand" required value="${esc(p.command)}" placeholder="输入绝对路径" spellcheck="false" ${locked}>${providerButton('pick','选择文件','soft',p.bound)}</div>
+    <div class="row"><input id="providerCommand" required value="${esc(p.command)}" placeholder="输入绝对路径" spellcheck="false" ${locked}>${providerButton('pick',fileChoice,'soft',p.bound)}</div>
     <small>独立程序直接选可执行文件。Node.js 脚本请选择 node（Windows 选 node.exe），第一行参数填写脚本绝对路径。程序须支持非交互运行。</small>
     <label>启动参数 <small>可选 · 每行一个，最多 32 个，不加引号，禁止填写密钥</small>
       <textarea id="providerArgs" spellcheck="false" placeholder="--model&#10;my-model" ${locked}>${esc(p.args.join('\n'))}</textarea>
@@ -1382,27 +1506,37 @@ function failureNotice(e){
   const body=hint?`<div>${service}${hint}<details id="failure-${e.seq}"><summary>查看原始提示</summary>${esc(raw)}</details></div>`:`<span>${esc(raw)}</span>`
   return `<div class="notice failed">${icon('CircleAlert',16)}${body}</div>`
 }
-function message(e,goalRound,need){
+function message(e,goalRound,need,suggestion){
   const d=e.detail
   if(e.kind==='goal_link')return `<a class="goal-link" href="#item/${esc(d.id)}">${icon('Orbit',15)}${esc(e.title)} ${icon('ArrowUpRight',15)}</a>`
   if(e.kind==='goal_note'&&d.attachments)return `<div class="mine"><div class="bubble">${filesUI.sent(d,e.seq)}</div></div>`
-  if(e.kind==='goal_signal')return `<details class="goal-signal" id="signal-${e.seq}"><summary>${icon('Radio',15)}第 ${d.used} 轮 · ${esc(e.title)} <small>${fmt(e.at)}</small>${icon('ChevronDown',14)}</summary><pre>${esc(d.text)}</pre></details>`
+  if(e.kind==='goal_signal'){
+    const strategy={brief:'已要求精简输出，保留核对依据和验收要求。',refocus:'前两轮结果相同，本轮将从不同角度核对未确认的内容。'}[d.strategy]
+    return `<details class="goal-signal" id="signal-${e.seq}"><summary>${icon('Radio',15)}第 ${d.used} 轮 · ${esc(e.title)} <small>${fmt(e.at)}</small>${icon('ChevronDown',14)}</summary><pre>${strategy?esc(strategy)+'\n\n':''}${esc(d.text)}</pre></details>`
+  }
   if(e.kind==='goal_note')return `<div class="mine"><div class="bubble"><b>补充材料</b><div class="prose">${esc(d.text)}</div></div></div>`
-  if(e.kind==='goal_outcome'&&need&&e.run===need.run){
-    const capability=need.gap==='capability'
-    return `<section class="goal-result next-evidence" data-run="${esc(need.run)}">
-      <div><b>${capability?icon('Cable',15)+'能力缺口':icon('FileText',15)+'还需核对'}</b><span>${esc(need.need)}</span></div>
-      ${goalLookup(need.lookup)}
-      <footer><button data-act="goal-source" data-head="${esc(need.head)}" data-lines="${esc(JSON.stringify(need.lines))}">查看依据 ${icon('ChevronRight',14)}</button>
+  const adjustment=d?.adaptation
+  const change=adjustment&&['retain','rollback','discard'].includes(adjustment.action)?esc(adjustment.message):''
+  const pendingNeed=suggestion||need
+  if(e.kind==='goal_outcome'&&pendingNeed&&e.run===pendingNeed.run){
+    const capability=!suggestion&&need.gap==='capability'
+    return `<section class="goal-result next-evidence" data-run="${esc(e.run)}">
+      <div><b>${capability?icon('Cable',15)+'能力缺口':icon('FileText',15)+'还需核对'}</b><span>${esc(pendingNeed.need)}</span></div>
+      ${suggestion?`<p>${esc(suggestion.purpose)}</p>`:''}
+      ${d.progress?`<p>${esc(d.progress.reason)}</p>`:''}
+      ${change?`<p>${change}</p>`:''}
+      ${goalLookup(need?.lookup)}
+      <footer>${need?`<button data-act="goal-source" data-head="${esc(need.head)}" data-lines="${esc(JSON.stringify(need.lines))}">查看依据 ${icon('ChevronRight',14)}</button>`:''}
         ${capability?'<button data-act="goal-sources">管理渠道</button>':''}
-        <button data-act="goal-supply" data-run="${esc(need.run)}">补充材料 ${icon('ArrowUpRight',14)}</button></footer>
+        <button data-act="goal-supply" data-run="${esc(e.run)}">${suggestion?'直接补充材料':'补充材料'} ${icon('ArrowUpRight',14)}</button>
+        ${suggestion?`<button data-act="goal-connect" data-run="${esc(e.run)}">${esc(suggestion.action)}</button>`:''}</footer>
     </section>`
   }
   if(e.kind==='goal_outcome'){
     const past={active:'本轮分析完成',decision:'本轮提出了需要你决定的问题',failed:'本轮分析中断',paused:'本轮分析已取消'}
-    const label=past[d.state]||e.title
-    const mark=d.state==='failed'?'CircleAlert':d.state==='decision'?'Scale':d.state==='paused'?'CircleStop':'CircleCheck'
-    return `<div class="goal-result ${esc(d.state)}">${icon(mark,15)}<span>${esc(label)}${d.task?' · '+esc(d.task):''}</span></div>`
+    const label=d.progress?.reason||past[d.state]||e.title
+    const mark=d.progress?.action==='wait'?'CircleStop':d.state==='failed'?'CircleAlert':d.state==='decision'?'Scale':d.state==='paused'?'CircleStop':'CircleCheck'
+    return `<div class="goal-result ${esc(d.state)}">${icon(mark,15)}<span>${esc(label)}${d.task?' · '+esc(d.task):''}${change?'<br>'+change:''}</span></div>`
   }
   if(e.kind==='skill_stop')return `<div class="goal-result">${icon('CircleStop',16)}<span>已停用自建技能「${esc(d.name)}」</span></div>`
   if(e.kind==='team_round')return teamSummary(e,goalRound)
@@ -1417,10 +1551,10 @@ function message(e,goalRound,need){
 }
 function transcript(events){
   let lastDay=''
-  const goalRounds=new Map(),need=activeNeed()
+  const goalRounds=new Map(),last=currentGoalRound(),need=activeNeed(last),suggestion=activeRequest(last)
   return events.map(e=>{
     if(e.kind==='goal_signal')goalRounds.set(e.run,e.detail.used)
-    const html=message(e,goalRounds.get(e.run),need)
+    const html=message(e,goalRounds.get(e.run),need,suggestion)
     if(!html)return ''
     const separator=lastDay!==day(e.at)?`<div class="date">${shortDate(e.at)}</div>`:''
     lastDay=day(e.at)
@@ -1430,7 +1564,7 @@ function transcript(events){
 function decision(i){
   const scope=i.id+'-decision'
   return `<form class="choices" data-form="decision" data-scope="${scope}"><h3>${icon('Scale',17)}请你做个决定</h3>
-    ${i.options.map((o,k)=>`<button type="button" data-opt="${k}">${esc(o)}</button>`).join('')}
+    ${i.options.map((o,k)=>`<button type="button" data-opt="${k}" aria-pressed="${drafts.get(scope)===o}">${esc(o)}</button>`).join('')}
     <textarea name="input" maxlength="4000" required placeholder="选择上方方案或填写你的意见">${esc(drafts.get(scope))}</textarea>
     <div class="row"><small>${detail.goal?'确认后会使用剩余授权重新分析。':'仅记录本次决定，不执行外部动作。'}</small><button type="submit" class="primary">确认决定</button></div>
   </form>`
@@ -1532,6 +1666,14 @@ async function loadThread(id,version,seq){
   if(detail?.events.at(-1)?.seq>data.events.at(-1)?.seq)return
   scheduleMemory(data.memory?.next,()=>loadThread(id,version).catch(()=>tip('记忆状态刷新失败')))
   if(detail&&detail.events.at(-1)?.seq===data.events.at(-1)?.seq&&!seq&&JSON.stringify(detail.memory)===JSON.stringify(data.memory))return
+  const plan=panel.open&&$('#goalPlan')
+  if(plan&&data.goal){
+    const open=new Map([...plan.querySelectorAll('details')].map(d=>[d.dataset.planSeq,d.open]))
+    const scroll=plan.scrollTop
+    plan.innerHTML=goalPlanBody(data)
+    for(const d of plan.querySelectorAll('details'))if(open.has(d.dataset.planSeq))d.open=open.get(d.dataset.planSeq)
+    plan.scrollTop=scroll
+  }
   const discovery=panel.open&&$('#goalDiscovery')
   if(discovery&&JSON.stringify(data.goal?.discovery)!==JSON.stringify(detail?.goal?.discovery)){
     discovery.innerHTML=discoveryBody(data.goal?.discovery)
@@ -1554,6 +1696,7 @@ function eventList(events,global){
       ${global?`<span>${esc(e.itemTitle)}</span>`:''}<small>${time(e.at)} · ${esc(selectedName(e.actor))}</small></span>`
     if(global)return heading+`<a class="event" href="${recordHref(e)}">${line}</a>`
     return heading+`<details class="event-detail" id="event-${e.seq}"><summary class="event">${line}${icon('ChevronDown',14)}</summary>
+    ${metricOrigin?.hash===location.hash&&metricOrigin.seq===e.seq?`<a class="measure-return" href="#watch">${icon('ChevronLeft',14)} 返回目标表现</a>`:''}
     <pre data-seq="${e.seq}"></pre>
     <code>#${e.seq} · ${fmt(e.at,true)}\n动作摘要 ${e.hash}${e.run?'\n运行编号 '+e.run:''}</code></details>`
   }).join('')||empty('暂无动态')
@@ -1617,7 +1760,7 @@ aside.addEventListener('toggle',async e=>{
 
 // Only the desktop process owns the long-running goal and its permissions.
 let logQuery=null
-let monitor,watchRequest=0,watchLimit=30,highlight=null
+let monitor,watchRequest=0,watchLimit=30,highlight=null,watchSnapshot=null
 const watchId='system-reliability'
 const recordHref=e=>desktop&&e.item===watchId?'#watch/event/'+e.seq:'#item/'+e.item+'/event/'+e.seq
 function updateMonitor(goal){
@@ -1659,14 +1802,72 @@ function formatAudit(data){
     `<a class="audit-origin" href="#item/${data.item}/event/${data.evidence}">查看原始记录 #${data.evidence} ${icon('ChevronRight',14)}</a>`:''
   return link+'<pre>'+esc(JSON.stringify(data,null,2))+'</pre>'
 }
+let metricDays=30,metricOpen='',metricReport=null,metricOrigin=null
+const goalMeasures=[
+  {key:'goals',name:'目标达成率',values:c=>[c.completed,c.goals],unit:'个目标',
+    note:c=>`${c.goals} 个有分析记录的目标中，${c.completed} 个经复核确认完成。手动结束不算达成，仍在跟进的目标也不代表失败。`},
+  {key:'progress',name:'有效推进率',values:c=>[c.advanced,c.rounds],unit:'轮',
+    note:c=>`只计完成目标，或安排的下一步在本期用相同材料通过核对的轮次。另有 ${c.pending} 轮待验证、${c.waiting} 轮等材料、${c.decisions} 轮需裁决、${c.repeated} 轮重复、${c.interrupted} 轮中断。`},
+  {key:'people',name:'人工介入率',values:c=>[c.assisted,c.goals],unit:'个目标',
+    note:()=> '统计本期有人补充材料、提交裁决或确认重试的目标，每个目标只算一次。初始附件和渠道投递不计入。必要的人工裁决也计入此项。'},
+  {key:'repairs',name:'自动纠错成功率',values:c=>[c.repaired,c.repairs],unit:'次修正',
+    note:c=>c.repairs?'启动自动修正后，只有通过独立复核并保存正式结果才算成功。手动重试另计。':'本期没有启动自动修正，无法计算成功率。'},
+  {key:'calls',name:'需关注的调用',values:c=>[c.interruptedCalls+c.repeatedCalls,c.calls],unit:'次尝试',
+    note:c=>`中断轮次占 ${c.interruptedCalls} 次，重复核对占 ${c.repeatedCalls} 次。部分命令可能未启动，重复核对也可能有用。实际费用请查看服务账单。`}
+]
+function measureValue(measure,counts){
+  const [part,total]=measure.values(counts)
+  const count=`${part} / ${total} ${measure.unit}`
+  if(!total)return ['—','暂无样本']
+  if(measure.key==='calls')return [part+' 次','共 '+total+' 次尝试']
+  return [(100*part/total).toLocaleString('zh-CN',{maximumFractionDigits:1})+'%',count]
+}
+function metricDetails(measure,report){
+  const {previous,examples,days,current}=report
+  const [rate,detail]=measureValue(measure,previous)
+  const rows=examples[measure.key]||[]
+  const a=measure.key==='repairs'&&report.adjustments
+  const team=measure.key==='progress'&&report.teamAdjustments
+  return `<div class="measure-detail" id="measureDetail">
+    <strong>此前 ${days} 天　${rate==='—'?detail:rate+'（'+detail+'）'}</strong>
+    <p>${esc(measure.note(current))}</p>
+    ${team&&(team.trials||team.rolled_back)?`<p>本期试用协作调整 ${team.trials} 轮，保留 ${team.retained} 次，停止试用 ${team.discarded} 次，撤回 ${team.rolled_back} 次。调整通过不等于目标已经推进。</p>`:''}
+    ${a&&(a.trials||a.rolled_back)?`<p>为减少格式错误，本期试用精简复核提示 ${a.trials} 轮，保留 ${a.retained} 次，停止试用 ${a.discarded} 次，恢复原提示 ${a.rolled_back} 次。与纠错成功率分开统计。</p>`:''}
+    ${rows.length?`<div class="measure-examples"><small>本期最近 ${rows.length} 条记录</small>${rows.map(row=>`<a href="#item/${esc(row.item)}/event/${row.seq}">
+      <span>${esc(row.title)}</span><small>${esc(row.label)} · ${fmt(row.at)} ${icon('ChevronRight',13)}</small>
+    </a>`).join('')}</div>`:''}
+  </div>`
+}
+function goalMetrics(report){
+  const c=report?.current
+  const selected=goalMeasures.find(m=>m.key===metricOpen)
+  const range=[7,30,90].map(n=>`<option value="${n}" ${metricDays===n?'selected':''}>近 ${n} 天</option>`).join('')
+  const heading=`<header><h3>长期目标表现</h3><select aria-label="统计时间" id="metricDays">${range}</select></header>`
+  if(!c)return heading+'<p class="muted">暂时无法读取目标记录。<button data-act="watchmetrics" class="soft">重新读取</button></p>'
+  if(!c.rounds&&!report.previous.rounds)return heading+'<p class="muted">这段时间还没有已结束的分析轮次。长期目标运行后会自动统计，无需开启值守。</p>'
+  return heading+`<p class="muted">${c.goals} 个目标 · ${c.rounds} 轮分析 · ${c.calls} 次调用尝试<span>不含已取消和执行中的轮次</span></p>
+    <div class="measure-list">${goalMeasures.map(m=>{
+      const [value,count]=measureValue(m,c)
+      return `<button type="button" data-act="watchmetric" data-key="${m.key}" aria-expanded="${selected===m}">
+        <span>${m.name}</span><b>${value}</b><small>${count}</small>
+      </button>`
+    }).join('')}</div>
+    ${selected?metricDetails(selected,report):'<div class="measure-hint">点选指标，查看计算方法、上期对比和近期记录。</div>'}`
+}
 async function watchPage(seq){
   const version=++watchRequest
-  let data,extra
+  let data,extra,report
   try{
-    data=await request('watch',{limit:watchLimit})
+    [data,report]=await Promise.all([request('watch',{limit:watchLimit}),request('goal_metrics',{days:metricDays}).catch(()=>null)])
     if(seq&&!data.audit.some(e=>e.seq===seq))extra=await request('event',{id:watchId,seq})
   }catch(e){if(version===watchRequest&&view==='watch')tip(e.message);return}
   if(view!=='watch'||version!==watchRequest)return
+  // A completed check and its delayed desktop notification can arrive while
+  // a user is selecting a period. Keep the controls mounted for identical data.
+  const snapshot=JSON.stringify([data,seq,extra,metricDays,report?.current,report?.previous,report?.adjustments,report?.teamAdjustments,report?.examples])
+  if(snapshot===watchSnapshot)return
+  watchSnapshot=snapshot
+  metricReport=report
   const {goal:g,counts,cases,audit}=data
   const open=[...page.querySelectorAll('.audit[open]')].map(el=>el.id)
   const old=$('.watch-scroll')?.scrollTop||0
@@ -1694,10 +1895,17 @@ async function watchPage(seq){
       <div class="watch-stats">${[['已核对',counts.total],['有可读答复',counts.verified],['待处理',counts.pending],['人工处理',counts.handled]].map(([k,n],j)=>`<div><small>${k}</small><b class="${j===2&&n?'warn':''}">${n}</b></div>`).join('')}</div>
       <p class="muted">${recovered>0?'另有 '+recovered+' 项已重试通过。':''}按已结束的请求统计，取消的请求不计入。可读性检查不判断答复内容是否正确。</p>
       <h3>待处理</h3>${watchIssues(cases,counts.pending)}
+      <section class="goal-metrics" aria-label="长期目标表现">${goalMetrics(report)}</section>
       <h3>值守记录 <a href="#log">全部操作记录 ${icon('ChevronRight',14)}</a></h3>
       ${extra?`<details class="audit" id="audit-${seq}"><summary>历史记录 #${seq}</summary>${formatAudit(extra)}</details>`:''}
       ${audit.map(auditRow).join('')||'<p class="muted">还没有检查记录</p>'}
     </div></div>`
+  $('.goal-metrics').onchange=async e=>{
+    if(e.target.id!=='metricDays')return
+    metricDays=Number(e.target.value)
+    await watchPage(highlight)
+    $('#metricDays')?.focus({preventScroll:true})
+  }
   for(const id of open){const el=document.getElementById(id);if(el)el.open=true}
   $('.watch-scroll').scrollTop=old
   if(seq&&seq!==highlight){
@@ -1708,6 +1916,15 @@ async function watchPage(seq){
 }
 async function watchAction(button){
   const {act,run}=button.dataset
+  if(act==='watchmetrics')return watchPage(highlight)
+  if(act==='watchmetric'){
+    const key=button.dataset.key
+    metricOpen=metricOpen===key?'':key
+    const root=button.closest('.goal-metrics')
+    root.innerHTML=goalMetrics(metricReport)
+    root.querySelector(`[data-key="${key}"]`)?.focus({preventScroll:true})
+    return
+  }
   if(act==='watchmore'){watchLimit+=50;return watchPage()}
   if(act==='resolve'){
     panel.innerHTML=`<div class="ptop"><h2>记录人工处理</h2>${btn('close','关闭','X')}</div><div class="settingsbody">
@@ -2393,7 +2610,11 @@ async function navigate(){
   const watchMatch=desktop&&route.match(/^watch(?:\/event\/(\d+))?$/)
   const shelfMatch=desktop&&route.match(/^artifacts(?:\/([\w-]+))?$/)
   const memoryMatch=desktop&&route.match(/^memory(?:\/([\w-]+)(\/sources)?)?$/)
-  highlight=null;watchLimit=30;refreshShelf=null;refreshMemory=null
+  const backToMetrics=watchMatch&&!watchMatch[1]&&metricOrigin
+  metricOpen=backToMetrics?.key||''
+  metricReport=null
+  if(metricOrigin?.hash!==location.hash)metricOrigin=null
+  watchSnapshot=null;highlight=null;watchLimit=30;refreshShelf=null;refreshMemory=null
   clearTimeout(memoryTimer)
   view=memoryMatch?'memory':shelfMatch?'artifacts':watchMatch?'watch':match?'item':['log','archive'].includes(route)?route:'home'
   selected=match?.[1]||null
@@ -2408,6 +2629,11 @@ async function navigate(){
   }else if(watchMatch){
     page.innerHTML=top('运行检查')
     await watchPage(Number(watchMatch[1])||null)
+    if(backToMetrics&&version===navVersion){
+      const target=$(`.measure-list [data-key="${metricOpen}"]`)
+      target?.scrollIntoView({block:'center'})
+      target?.focus({preventScroll:true})
+    }
   }else if(selected){
     page.innerHTML=top('对话')+'<p class="loading">正在打开…</p>'
     try{await loadThread(selected,version,match[2])}
@@ -2468,6 +2694,9 @@ function clearFilters(){
 }
 document.addEventListener('click',async e=>{
   const link=e.target.closest('a[href^="#"]')
+  if(link?.closest('.measure-examples')&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+    metricOrigin={hash:link.hash,seq:Number(link.hash.split('/').at(-1)),key:metricOpen}
+  }
   if(link?.dataset.reader&&desktop&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
     e.preventDefault()
     return readEvidence(link,Number(link.dataset.reader),JSON.parse(link.dataset.lines))
@@ -2602,7 +2831,7 @@ document.addEventListener('input',e=>{
   if(t.matches('textarea')&&t.form){
     drafts.set(t.form.dataset.scope,t.value)
     if(t.matches('.composer textarea'))resizeInput(t)
-    else t.form.querySelectorAll('[data-opt]').forEach(b=>b.classList.toggle('picked',t.value===b.textContent))
+    else t.form.querySelectorAll('[data-opt]').forEach(b=>b.setAttribute('aria-pressed',String(t.value===b.textContent)))
   }
 })
 document.addEventListener('change',async e=>{
@@ -2619,6 +2848,8 @@ document.addEventListener('change',async e=>{
 })
 document.addEventListener('keydown',e=>{
   if(e.isComposing||e.keyCode===229||panel.open)return
+  // Let the browser dismiss the active picker without closing the sidebar.
+  if(e.key==='Escape'&&windows&&CSS.supports('selector(select:open)')&&$('select:open'))return
   if(e.key==='Escape')return reading?leaveReader():dismiss()
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();toggleLibrary(true)}
   if(e.key!=='Enter'||e.shiftKey||!e.target.matches('textarea'))return

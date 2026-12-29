@@ -711,7 +711,7 @@ pub(super) fn bind(tx: &Transaction<'_>, r: &Run) -> Result<()> {
     project(tx, tx.last_insert_rowid())
 }
 
-fn bound(db: &Connection, r: &Run) -> Result<Option<(String, i64)>> {
+pub(super) fn bound(db: &Connection, r: &Run) -> Result<Option<(String, i64)>> {
     Ok(db.query_row("SELECT json_extract(detail,'$.stamp'),json_extract(detail,'$.after') FROM events WHERE run=? AND kind='memory_use'",[&r.id],|row|Ok((row.get(0)?,row.get(1)?))).optional()?)
 }
 pub(super) fn valid(db: &Connection, r: &Run) -> Result<bool> {

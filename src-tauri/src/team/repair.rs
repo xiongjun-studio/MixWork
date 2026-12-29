@@ -56,7 +56,17 @@ impl Session<'_> {
         rule: &str,
         tasks: &[Task],
         answer: &mut Value,
+        trial: Option<&ReviewTrial>,
     ) -> Result<Check> {
+        let trial = trial.filter(|_| self.eligible() && answer["question"] == "");
+        if let Some(plan) = trial {
+            let title = if plan.passed.len() == 2 {
+                "沿用精简复核提示"
+            } else {
+                "试用精简复核提示"
+            };
+            self.driver.record("review_trial", title, &json!(plan))?;
+        }
         loop {
             data["candidate"] = answer.clone();
             let options = self
@@ -79,14 +89,15 @@ impl Session<'_> {
                 "独立复核答复和成员贡献"
             };
             let guidance = match self.repair.as_ref().and_then(|r|r["kind"].as_str()) {
-                Some("review_format")=>"useful 只能填本轮 reports 中列出的整数 memberId，无贡献则填空数组。",
+                Some("review_format")=>"精简复核，只用一句话写明验收依据。useful 只能填本轮 reports 中列出的整数 memberId，无贡献则填空数组。",
                 Some("evidence")=>"本轮仅能澄清证据，不足的外部材料仍须补充。若通过只能选择 wait，不得推定已完成或继续执行。",
+                None if trial.is_some()=>"\n复核提交前自检格式。先按原标准完成所有核对，再用一句话写明最关键的依据。逐个对照 reports 的整数 memberId，未列出的编号不得写入 useful。核实必填项齐全，删除 JSON 外的说明。",
                 _=>"",
             };
             let reply = self.invoke_step(
                 "review",
                 title,
-                &format!("{rule}{offer}{guidance}\n所有说明都写在 reason 内，JSON 对象结束后立即停止输出。"),
+                &format!("{rule}{offer}{guidance}\nreason 必填，用一两句话写最关键的复核依据，建议 80 字以内，最多 600 字。next 只写下一项建议，建议 60 字以内，最多 500 字。不重复候选答复，不逐条复述检查过程。JSON 对象结束后立即停止输出。"),
                 &mut data,
             )?;
             // A prefix is only evidence that a fresh review might help. It can
@@ -111,14 +122,11 @@ impl Session<'_> {
                 .context("复核缺少成员贡献名单")?;
             raw["useful"] = json!([]);
             let mut review: Check = decode(raw, "独立复核")?;
-            ensure!(
-                short(&review.reason, 600) && review.next.chars().count() <= 500,
-                "复核理由为空或复核内容超出长度限制"
-            );
+            let bad_length = !short(&review.reason, 600) || review.next.chars().count() > 500;
             if self.autonomous && review.accept {
                 ensure!(
                     matches!(review.outcome.as_str(), "advance" | "wait" | "complete")
-                        && (review.outcome != "advance" || short(&review.next, 500))
+                        && (review.outcome != "advance" || !review.next.trim().is_empty())
                         && short(&review.proof, 200)
                         && answer["body"]
                             .as_str()
@@ -132,6 +140,19 @@ impl Session<'_> {
                 && ordinary
                 && review.access.is_null()
                 && (fix.is_null() || fix == "none");
+            if bad_length {
+                ensure!(
+                    can_repeat && review.proposal.is_null() && !trailing_note,
+                    "复核理由需为 1 至 600 字，后续建议最多 500 字。"
+                );
+                credits(contributors, tasks)?;
+                self.begin(
+                    "review_format",
+                    "复核说明缺失或过长，已按原答复和原始材料重新复核。",
+                    1,
+                )?;
+                continue;
+            }
             if trailing_note {
                 ensure!(
                     can_repeat && review.proposal.is_null(),
@@ -275,6 +296,7 @@ mod tests {
     fn session(calls: usize) -> Session<'static> {
         Session {
             driver: &NoCalls,
+            brief: false,
             primary: "fixture",
             review: None,
             demo: false,
@@ -312,7 +334,44 @@ mod tests {
     }
     fn review(session: &mut Session<'_>) -> Result<Check> {
         let mut answer = json!({"body":"已收到归档编号。\n原件仍待核实。","question":""});
-        session.assess(json!({"reports":[]}), "", &[], &mut answer)
+        session.assess(json!({"reports":[]}), "", &[], &mut answer, None)
+    }
+
+    #[test]
+    fn only_an_accepted_review_with_valid_evidence_can_retry_length_once() {
+        let mut v: Value = serde_json::from_str(ACCEPT).unwrap();
+        v["reason"] = json!("长".repeat(601));
+        let long = v.to_string();
+        for (bad, expected) in [
+            ("reason", true),
+            ("next", true),
+            ("rejected", false),
+            ("proof", false),
+            ("again", false),
+        ] {
+            let mut verdict = v.clone();
+            match bad {
+                "next" => {
+                    verdict["reason"] = json!("已核对");
+                    verdict["next"] = json!("长".repeat(501));
+                }
+                "rejected" => verdict["accept"] = json!(false),
+                "proof" => verdict["proofId"] = json!("P99"),
+                _ => (),
+            }
+            let raw = verdict.to_string();
+            let driver = Reviews {
+                replies: &[&raw, if bad == "again" { &long } else { ACCEPT }],
+                events: RefCell::default(),
+            };
+            let mut s = Session {
+                driver: &driver,
+                ..session(MAX_CALLS - 2)
+            };
+            assert_eq!(review(&mut s).is_ok(), expected, "{bad}");
+            let repeated = expected || bad == "again";
+            assert_eq!(s.calls, MAX_CALLS - 1 + usize::from(repeated));
+        }
     }
 
     #[test]

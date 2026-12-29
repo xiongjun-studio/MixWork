@@ -119,6 +119,34 @@ fn list(db: &Connection, id: &str) -> Result<Vec<Value>> {
     Ok(all)
 }
 
+// Expose adapter types and readiness, never user labels, paths, keys or
+// historical content. An empty inbox can be used without a duplicate grant.
+pub(super) fn capabilities(db: &Connection, id: &str) -> Result<Vec<crate::team::Channel>> {
+    let entries = list(db, id)?;
+    Ok(CATALOG
+        .iter()
+        .map(|adapter| {
+            let matching = || entries.iter().filter(|row| row["kind"] == adapter.kind);
+            let state = if matching().any(|c| c["enabled"] == true && c["health"] == "ok") {
+                "ready"
+            } else if matching().any(|c| c["enabled"] == true) {
+                "waiting"
+            } else if matching().next().is_some() {
+                "paused"
+            } else if entries.len() >= 8 {
+                "full"
+            } else {
+                "not_connected"
+            };
+            crate::team::Channel {
+                id: adapter.kind,
+                label: adapter.label,
+                state,
+            }
+        })
+        .collect())
+}
+
 pub(super) fn describe(db: &Connection, id: &str, g: &mut Value) -> Result<()> {
     let all = list(db, id)?;
     let names: Vec<_> = all

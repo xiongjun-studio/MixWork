@@ -3,7 +3,7 @@
 use super::{ensure, json, Result, Source, Value};
 use anyhow::bail;
 
-const TOOLS: [(&str, &str); 3] = [
+pub(super) const TOOLS: [(&str, &str); 3] = [
     ("input", "本轮及已完成的用户输入"),
     ("decisions", "当前对话中的人工裁决"),
     ("results", "已完成的历史答复节选"),
