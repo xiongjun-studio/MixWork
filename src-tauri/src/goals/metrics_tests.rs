@@ -59,6 +59,8 @@ fn pending_needs_matching_execution_and_retry_keeps_failed_attempt_visible() -> 
     assert_eq!(c["pending"], 0);
     assert_eq!(c["interruptedCalls"], 1);
     assert_eq!(c["assisted"], 1);
+    assert_eq!(report["autonomy"]["current"]["independent"], 0);
+    assert_eq!(report["autonomy"]["current"]["retries"], 1);
     assert_eq!(c["repairs"], 1);
     assert_eq!(c["repaired"], 0);
     assert!(!report.to_string().contains("private"));
@@ -127,6 +129,7 @@ fn fresh_material_and_cancelled_work_are_not_progress_on_the_old_task() -> Resul
     assert_eq!(c["advanced"], 0);
     assert_eq!(c["assisted"], 1);
     assert_eq!(c["calls"], 0);
+    assert_eq!(report["autonomy"]["current"]["notes"], 6);
     assert_eq!(report["examples"]["progress"].as_array().unwrap().len(), 4);
     assert_eq!(report["examples"]["people"].as_array().unwrap().len(), 1);
     Ok(())
@@ -289,5 +292,76 @@ fn team_trial_respects_scope_and_restart_and_rejects_old_quotes() -> Result<()> 
     );
     assert_eq!(report["adjustments"]["trials"], 0);
     assert_eq!(s.verify()?["ok"], true);
+    Ok(())
+}
+
+#[test]
+fn decision_survives_reopen_and_cross_period_completion_is_not_independent() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("autonomy.sqlite");
+    let mut s = Store::open(&path, false)?;
+    let id = start(&mut s)?;
+    let first = run(&mut s)?;
+    let question = "是否另行评估接入「受限来源」？上期专用内容。本次只登记意见，不授予访问权限。";
+    let value = json!({"title":"核对","summary":"待确认","body":"原件待补","question":question,
+        "options":["维持当前范围","登记需求，另行评估"],
+        "team":{"issue":"检查","check":{"accept":true,"proof":"原件待补","outcome":"wait","next":""},
+            "skillEvents":[{"action":"requested"}]}});
+    s.finish(&first, "done", "", Some(&value), None)?;
+    s.decide(&id, "维持当前范围")?;
+    let (at, seq): (i64, i64) = s.db.query_row(
+        "SELECT at,seq FROM events WHERE item=? AND kind='decision'",
+        [&id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    drop(s);
+    let mut s = Store::open(&path, false)?;
+    let second = run(&mut s)?;
+    let choices = s.team_context(&second)?.unwrap().access_choices.unwrap();
+    assert_eq!(
+        choices,
+        vec![json!({"seq":seq,"question":question,"choice":"keep"})]
+    );
+    assert!(access_choices(&s.db, &second, 1, seq)?.is_empty());
+    assert!(access_choices(&s.db, &second, 2, 0)?.is_empty());
+    std::thread::sleep(std::time::Duration::from_millis(3));
+    finish(&mut s, &second, "complete", "")?;
+    let before = s.verify()?;
+    let report = s.goal_metrics(7, at + WEEK)?;
+    assert_eq!(report["current"]["completed"], 1);
+    assert_eq!(report["current"]["assisted"], 0);
+    assert_eq!(report["autonomy"]["current"]["independent"], 0);
+    assert_eq!(report["autonomy"]["previous"]["answers"], 1);
+    assert_eq!(report["autonomy"]["current"]["answers"], 0);
+    assert!(!report.to_string().contains("上期专用内容"));
+    assert_eq!(s.verify()?, before);
+    Ok(())
+}
+
+#[test]
+fn anonymous_pair_method_expires_and_stays_with_one_provider() -> Result<()> {
+    let mut s = Store::open(std::path::Path::new(":memory:"), false)?;
+    let id = start(&mut s)?;
+    let mut other = run(&mut s)?;
+    let value = json!({"title":"比对","summary":"记录","body":"等待","question":"","options":[],
+        "team":{"issue":"检查","check":{"accept":true,"proof":"记录","outcome":"wait","next":""},
+            "reconciliation":{"recipe":"mixed_number_v1"},
+            "library":{"pairing":{"borrowed":false,"stopped":false,"training":["a","b","c"]}}}});
+    s.finish(&other, "done", "", Some(&value), None)?;
+    let at: i64 = s.db.query_row(
+        "SELECT at FROM events WHERE item=? AND kind='team_round'",
+        [&id],
+        |row| row.get(0),
+    )?;
+    assert!(abilities::pair_recipes(&s.db, &other, at)?.is_empty());
+    other.item = "different-goal".into();
+    assert_eq!(abilities::pair_recipes(&s.db, &other, at)?.len(), 1);
+    assert!(abilities::pair_recipes(&s.db, &other, at - 1)?.is_empty());
+    assert!(abilities::pair_recipes(&s.db, &other, at + 30 * 24 * 60 * MINUTE)?.is_empty());
+    other.provider = "different-service".into();
+    assert!(abilities::pair_recipes(&s.db, &other, at)?.is_empty());
+    other.provider = "fixture".into();
+    control(&mut s, &id, "pause")?;
+    assert!(abilities::pair_recipes(&s.db, &other, now()?)?.is_empty());
     Ok(())
 }

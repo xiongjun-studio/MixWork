@@ -1,14 +1,17 @@
 //! Per-conversation, per-provider procedures. A recipe is a bounded literal
-//! predicate, never an executable or a model instruction. Only committed
+//! or field equality predicate, never an executable or a model instruction. Only committed
 //! team_round snapshots are opened, including a recovered final receipt.
 use super::*;
+
+mod fields;
+pub(crate) mod reconcile;
 
 const MAX_ENTRIES: usize = 8;
 const MAX_LINES: usize = 128;
 const NEEDED: u8 = 2;
 
 pub(super) const LABEL: &str = "请完整返回 selectedLines 和 quote。逐行筛选时，selectedLines 为全部命中行号的升序整数数组，最多 32 项，没有命中填 []。quote 只摘录第一条命中行的原文，限一行，不能跨行、拼接或加行号。无命中时摘录一条可定位的原文。任务不适合逐行筛选、无法确定或超过上限时，selectedLines 填 null。";
-pub(super) const AUTHOR: &str = r#"在同一复核 JSON 中填写 skillProposal。若有 lineSource 和成员的 selectedLines，检查是否可提炼一条可复用的字面筛选规则。当存在真实正反例、可准确重现该成员的全部标注且其贡献获认可时，给出对象 {"member":"成员 key","name":"简明名称","reason":"解决的遗漏","all":["必须同时出现的原文短语"],"except":["任一出现就排除的原文短语"],"hit":1,"miss":2}。hit 是命中行号，miss 是包含所有必需短语且因例外被排除的行号。每组 1 至 3 个短语，每个 1 至 24 字。只提炼本批已证实的部分，每个排除词必须出现在本批含所有必需短语的反例中。目标或历史提及但本批未见的例外留待后续验证。行号按实际位置填写。无可靠规则时填 null。不得申请执行代码、读写文件或自行接入新工具。确实需要额外访问时，可改为返回 accessRequest 对象 {"need":"需要评估的数据来源","purpose":"现有材料缺少什么"} 提交人工裁决，已裁决的请求不要重复提出。"#;
+pub(super) const AUTHOR: &str = r#"在同一复核 JSON 中填写 skillProposal。若有 lineSource 和成员的 selectedLines，检查是否可提炼一条可复用的字面筛选规则。当存在真实正反例、可准确重现该成员的全部标注且其贡献获认可时，给出对象 {"member":"成员 key","name":"简明名称","reason":"解决的遗漏","all":["必须同时出现的原文短语"],"except":["任一出现就排除的原文短语"],"hit":1,"miss":2}。hit 是命中行号，miss 是包含所有必需短语且因例外被排除的行号。每组 1 至 3 个短语，每个 1 至 24 字。只提炼本批已证实的部分，每个排除词必须出现在本批含所有必需短语的反例中。目标或历史提及但本批未见的例外留待后续验证。若每行均由空白分隔的字段=值组成（也支持中英文冒号），且同一状态词在其他字段或更长值中会误命中，可改用精确字段筛选。在对象中增加 field（字段名），all 只放一个与成员职责相符的完整状态词，except 填 []。字段名和状态词均须为 2 至 12 个汉字，且在成员 focus 中出现。miss 指包含该词但该字段不等于该词的真实行。行号按实际位置填写。无可靠规则时填 null。不得申请执行代码、读写文件或自行接入新工具。确实需要额外访问时，可改为返回 accessRequest 对象 {"need":"需要评估的数据来源","purpose":"现有材料缺少什么"} 提交人工裁决，已裁决的请求不要重复提出。"#;
 
 #[derive(Serialize)]
 pub(super) struct Sheet<'a> {
@@ -17,6 +20,8 @@ pub(super) struct Sheet<'a> {
     rows: Vec<&'a str>,
     #[serde(skip)]
     digest: String,
+    #[serde(skip)]
+    snapshot: Option<i64>,
 }
 impl<'a> Sheet<'a> {
     pub fn current(
@@ -51,7 +56,30 @@ impl<'a> Sheet<'a> {
             part,
             rows,
             digest: learning::fingerprint(text),
+            snapshot: None,
         })
+    }
+
+    // A narrow member may label the same sample without receiving the
+    // composite input, the user's note or another source's rows.
+    pub fn bind_snapshot(&mut self, sources: &[Snapshot]) {
+        self.snapshot = match sources {
+            [s] if self.is_sample()
+                && self.digest == learning::fingerprint(&s.text)
+                && self.rows.iter().copied().eq(s.text.lines()) =>
+            {
+                Some(s.head)
+            }
+            _ => None,
+        };
+    }
+
+    pub fn permits(&self, tool: &str, seq: i64) -> bool {
+        match tool {
+            "input" => seq == self.seq,
+            "source1" => self.snapshot == Some(seq),
+            _ => false,
+        }
     }
 
     pub fn is_sample(&self) -> bool {
@@ -65,7 +93,8 @@ impl<'a> Sheet<'a> {
             .filter(|s| !s.trim().is_empty())
     }
     fn label(&self, r: &Value) -> Option<Vec<usize>> {
-        if r["task"]["tool"] != "input" || r["evidence"] != self.seq || r["material"] != self.digest
+        if !self.permits(r["task"]["tool"].as_str()?, r["evidence"].as_i64()?)
+            || r["material"] != self.digest
         {
             return None;
         }
@@ -119,6 +148,7 @@ struct Proposal {
     member: String,
     name: String,
     reason: String,
+    field: Option<String>,
     all: Vec<String>,
     except: Vec<String>,
     hit: Citations,
@@ -127,11 +157,26 @@ struct Proposal {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Rule {
+    // Omit for literal rules to preserve old identities and withdrawals.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    field: Option<String>,
     all: Vec<String>,
     except: Vec<String>,
 }
 impl Rule {
+    fn id(&self, focus: &str, skill: &str, part: &str) -> String {
+        format!(
+            "{:x}",
+            Sha256::digest(json!([focus, skill, part, self]).to_string())
+        )
+    }
     fn valid(&self) -> bool {
+        if let Some(key) = &self.field {
+            return fields::phrase(key)
+                && self.all.len() == 1
+                && fields::phrase(&self.all[0])
+                && self.except.is_empty();
+        }
         let mut words = HashSet::new();
         (1..=3).contains(&self.all.len())
             && (1..=3).contains(&self.except.len())
@@ -143,7 +188,19 @@ impl Rule {
         self.all.iter().all(|x| line.contains(x))
     }
     fn matches(&self, line: &str) -> bool {
+        if let Some(key) = &self.field {
+            return fields::value(line, key) == Some(self.all[0].as_str());
+        }
         self.includes(line) && !self.except.iter().any(|x| line.contains(x))
+    }
+    fn readable(&self, sheet: &Sheet) -> bool {
+        self.field.as_ref().is_none_or(|key| {
+            sheet
+                .rows
+                .iter()
+                .filter(|line| !line.trim().is_empty())
+                .all(|line| fields::value(line, key).is_some())
+        })
     }
     fn select(&self, sheet: &Sheet) -> Vec<usize> {
         sheet
@@ -166,6 +223,14 @@ impl Rule {
             cases.push(json!({"text":line,"expected":want}));
             Ok(())
         };
+        if let Some(key) = &self.field {
+            add(format!("{key}={base}"), true)?;
+            add(format!("{key}：{base}"), true)?;
+            add(format!("{key}=非{base}"), false)?;
+            add(format!("{key}=其他 其他{key}={base}"), false)?;
+            add(format!("{key}={base} {key}=其他"), false)?;
+            return Ok(cases);
+        }
         add(base.clone(), true)?;
         for term in &self.all {
             add(
@@ -202,17 +267,16 @@ struct Entry {
 impl Entry {
     fn applies(&self, r: &Value, sheet: &Sheet) -> bool {
         self.part == sheet.part
-            && r["task"]["tool"] == "input"
+            && (r["task"]["tool"] == "input"
+                || (r["task"]["tool"] == "source1"
+                    && sheet.snapshot.is_some_and(|head| r["evidence"] == head)))
             && r["task"]["skill"] == self.skill
             && r["task"]["focus"]
                 .as_str()
                 .is_some_and(|s| s.trim() == self.focus)
     }
     fn id(&self) -> String {
-        format!(
-            "{:x}",
-            Sha256::digest(json!([self.focus, self.skill, self.part, self.rule]).to_string())
-        )
+        self.rule.id(&self.focus, &self.skill, &self.part)
     }
     fn event(&self, kind: &str, reason: &str) -> Value {
         json!({"action":kind,"reason":reason,"name":self.name,"focus":self.focus,"skill":self.skill,"part":self.part,
@@ -224,6 +288,8 @@ impl Entry {
 pub(super) struct Library {
     decision: i64,
     entries: Vec<Entry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pairing: Option<reconcile::Pairing>,
     withdrawn: Vec<String>,
     #[serde(skip)]
     pub events: Vec<Value>,
@@ -241,6 +307,7 @@ impl Library {
         );
         let revised = book.decision != decision;
         if revised {
+            book.pairing = None;
             book.withdrawn.clear();
             book.decision = decision;
         }
@@ -270,12 +337,119 @@ impl Library {
             .collect()
     }
 
+    // A conservative fallback for repeated status lists. Do not infer
+    // general predicates from arbitrary prose or embed row identifiers.
+    pub fn infer(&self, sheet: &Sheet, reports: &[Value], priority: &Value) -> Option<Value> {
+        if priority["gap"] != "capability"
+            || sheet.snapshot? != priority["head"]
+            || self.entries.len() >= MAX_ENTRIES
+        {
+            return None;
+        }
+        let [line] = priority["lines"].as_array()?.as_slice() else {
+            return None;
+        };
+        let hit = usize::try_from(line.as_u64()?).ok()?;
+        let mut eligible = reports.iter().filter(|r| {
+            r["learning"] == "useful"
+                && r["task"]["skill"] == priority["method"]
+                && r.get("inspection").is_none()
+                && sheet.label(r).is_some_and(|labels| labels.contains(&hit))
+        });
+        let r = eligible.next()?;
+        if eligible.next().is_some() {
+            return None;
+        }
+        let labels = sheet.label(r)?;
+        let focus = r["task"]["focus"].as_str()?;
+        let need = priority["need"].as_str()?;
+        if let Some((key, term, miss)) = fields::infer(sheet, hit, &labels, focus, need) {
+            if !focus.contains(key) {
+                return None;
+            }
+            let rule = Rule {
+                field: Some(key.into()),
+                all: vec![term.into()],
+                except: vec![],
+            };
+            if self.withdrawn.contains(&rule.id(
+                focus.trim(),
+                r["task"]["skill"].as_str()?,
+                sheet.part,
+            )) {
+                return None;
+            }
+            return Some(
+                json!({"member":r["task"]["key"],"name":format!("{key}为{term}"),
+                "reason":"相同字样也出现在其他位置，改按指定字段精确核对，等待两批新材料验证",
+                "field":key,"all":[term],"except":[],"hit":hit,"miss":miss}),
+            );
+        }
+        let phrase = fields::phrase;
+        let mut terms = sheet
+            .line(hit)?
+            .split_whitespace()
+            .filter(|x| phrase(x) && focus.contains(x) && need.contains(x));
+        let term = terms.next()?;
+        if terms.next().is_some() {
+            return None;
+        }
+        let mut exception = None;
+        let mut miss = None;
+        let mut other = false;
+        for (i, row) in sheet.rows.iter().enumerate() {
+            if row.trim().is_empty() {
+                continue;
+            }
+            if !row.contains(term) {
+                other = true;
+                continue;
+            }
+            if labels.contains(&(i + 1)) {
+                continue;
+            }
+            let mut words = row.split_whitespace().filter(|w| phrase(w) && *w != term);
+            let except = words.next()?;
+            if words.next().is_some() || exception.is_some_and(|old| old != except) {
+                return None;
+            }
+            exception = Some(except);
+            miss = Some(i + 1);
+        }
+        let except = exception?;
+        let rule = Rule {
+            field: None,
+            all: vec![term.into()],
+            except: vec![except.into()],
+        };
+        if !other
+            || rule.select(sheet) != labels
+            || rule.cases().is_err()
+            || self.withdrawn.contains(&rule.id(
+                focus.trim(),
+                r["task"]["skill"].as_str()?,
+                sheet.part,
+            ))
+        {
+            return None;
+        }
+        Some(
+            json!({"member":r["task"]["key"],"name":format!("{term}筛选"),
+            "reason":"本机按已复核的正反例提炼，等待两批新材料独立验证",
+            "all":rule.all,"except":rule.except,"hit":hit,"miss":miss?}),
+        )
+    }
+
     // Member labels are collected BEFORE computing the suggestion. No rule,
     // training examples, or trial output is placed in the member prompt.
     pub fn compare(&self, r: &mut Value, sheet: &Sheet) {
         let Some(e) = self.entries.iter().find(|e| e.applies(r, sheet)) else {
             return;
         };
+        if !e.rule.readable(sheet) {
+            r["inspection"] = json!({"unreadable":true,"used":false,"created":e.created});
+            return;
+        }
         let actual = e.rule.select(sheet);
         let expected = sheet.label(r);
         let used = e.passed == NEEDED && expected.as_ref() == Some(&actual);
@@ -308,7 +482,7 @@ impl Library {
             blocked.insert(r["task"]["key"].clone());
             let test = &r["inspection"];
             let conflict = test["expected"].is_array() && test["actual"] != test["expected"];
-            let failed = conflict || r["learning"] == "miss";
+            let failed = test["unreadable"] == true || conflict || r["learning"] == "miss";
             let quote = learning::fingerprint(r["opinion"]["quote"].as_str().unwrap_or_default());
             let fresh = r["learning"] == "useful"
                 && !entry.training.contains(&sheet.digest)
@@ -324,7 +498,9 @@ impl Library {
                 self.withdrawn.push(entry.id());
                 (
                     "withdrawn",
-                    if conflict {
+                    if test["unreadable"] == true {
+                        "字段缺失、重复或格式变化，已停用并恢复独立核对"
+                    } else if conflict {
                         "行号与独立核对不符，停用并恢复内置方法"
                     } else {
                         "本次贡献未获认可，停用并恢复内置方法"
@@ -387,10 +563,20 @@ impl Library {
         ensure!(r["learning"] == "useful", "提议缺少经复核认可的新证据");
         let labels = sheet.label(r).context("缺少能定位到原始材料的独立行号")?;
         let mut rule = Rule {
+            field: p.field,
             all: p.all,
             except: p.except,
         };
-        ensure!(rule.valid(), "规则只能使用两组有限的原文短语");
+        ensure!(rule.valid(), "筛选条件不符合字面或精确字段规则");
+        ensure!(rule.readable(sheet), "字段缺失、重复或格式不明确，不能试用");
+        if let Some(field) = &rule.field {
+            ensure!(
+                r["task"]["focus"]
+                    .as_str()
+                    .is_some_and(|focus| focus.contains(field) && focus.contains(&rule.all[0])),
+                "字段值与本次核对方向不符"
+            );
+        }
         rule.all.sort();
         rule.except.sort();
         let hits = p.hit.numbers()?;
@@ -399,7 +585,9 @@ impl Library {
         let mut training = vec![];
         if let Some(old) = repair {
             ensure!(
-                rule.all == old.rule.all
+                rule.field.is_none()
+                    && old.rule.field.is_none()
+                    && rule.all == old.rule.all
                     && rule
                         .except
                         .iter()
@@ -429,12 +617,49 @@ impl Library {
                 && rule.select(sheet) == labels,
             "提议未能重现原文的正反例或完整行号"
         );
+        // A literal proposal can fit this batch by excluding a different
+        // status anywhere in the row, including notes. Narrow it only when
+        // both status values are observed in the same named field and the
+        // reviewed labels still match exactly. Never bypass a withdrawal.
+        let mut refined = None;
+        if repair.is_none() && rule.field.is_none() && rule.all.len() == 1 && rule.except.len() == 1
+        {
+            let focus = r["task"]["focus"].as_str().unwrap_or_default().trim();
+            let skill = r["task"]["skill"].as_str().unwrap_or_default();
+            if let Some((key, term, _)) =
+                fields::infer(sheet, hits[0], &labels, focus, &rule.all[0])
+            {
+                if term == rule.all[0]
+                    && focus.contains(key)
+                    && sheet
+                        .rows
+                        .iter()
+                        .filter(|row| rule.includes(row) && !rule.matches(row))
+                        .all(|row| fields::value(row, key) == Some(rule.except[0].as_str()))
+                {
+                    rule.cases()?;
+                    ensure!(
+                        !self.withdrawn.contains(&rule.id(focus, skill, sheet.part)),
+                        "同一规则已撤回，需要不同的核对方法"
+                    );
+                    refined = Some(rule.clone());
+                    rule.field = Some(key.into());
+                    rule.except.clear();
+                }
+            }
+        }
         // Store a bounded regression set: one positive and one example per
         // exclusion. The event below retains all verified row numbers.
         witnesses.push((
             sheet.line(hits[0]).context("正例行号无效")?.to_owned(),
             true,
         ));
+        if rule.field.is_some() {
+            witnesses.push((
+                sheet.line(misses[0]).context("反例行号无效")?.to_owned(),
+                false,
+            ));
+        }
         for word in &rule.except {
             if witnesses.iter().any(|(s, yes)| !*yes && s.contains(word)) {
                 continue;
@@ -447,7 +672,11 @@ impl Library {
             witnesses.push((line.to_string(), false));
         }
         let tests = rule.cases()?;
-        ensure!(self.entries.len() < MAX_ENTRIES, "本事项可用的技能名额已满");
+        ensure!(
+            self.entries.len() + usize::from(self.pairing.as_ref().is_some_and(|s| s.visible()))
+                < MAX_ENTRIES,
+            "本事项可用的技能名额已满"
+        );
         training.extend([
             sheet.digest.clone(),
             learning::fingerprint(r["opinion"]["quote"].as_str().unwrap_or_default()),
@@ -474,6 +703,11 @@ impl Library {
             "同一规则已撤回，需要不同的核对方法"
         );
         let mut event = entry.event("created", &p.reason);
+        if let Some(old) = refined {
+            event["refinedFrom"] = json!(old);
+            event["reason"] =
+                json!("已按字段核对全部标注，避免备注中的相同字样影响结果。等待两批新材料验证。");
+        }
         if let Some(old) = repair {
             event["action"] = json!("revised");
             event["replaces"] = json!(old.created);
@@ -488,9 +722,38 @@ impl Library {
     }
 }
 
+// Use the same expiry and decision checks as the next round. Do not
+// expose examples, witnesses, or fingerprints through the inventory.
+pub(crate) fn current_skills(team: &Value, decision: i64) -> Result<Vec<Value>> {
+    let next = team["round"].as_u64().unwrap_or_default().saturating_add(1);
+    let book = Library::load(&team["library"], decision, next)?;
+    let pair = book.pairing.as_ref().filter(|p| p.visible()).map(|p| {
+        let mut info = p.info();
+        info["reusable"] = json!(team["reconciliation"]["recipe"].is_string());
+        info
+    });
+    Ok(book
+        .entries
+        .iter()
+        .map(|e| {
+            json!({
+                "name":e.name, "focus":e.focus, "skill":e.skill, "part":e.part,
+                "origin":e.origin, "created":e.created, "passed":e.passed,"required":NEEDED,
+                "fieldMatch":e.rule.field.is_some()
+            })
+        })
+        .chain(pair)
+        .collect())
+}
+
 pub(crate) fn disable_skill(snapshot: &Value, origin: i64, decision: i64) -> Result<Value> {
     let mut book: Library = decode(snapshot.clone(), "本地技能库")?;
     ensure!(book.decision == decision, "裁决已变化，请刷新后再试");
+    if let Some(skill) = book.pairing.as_mut() {
+        if skill.stop(origin) {
+            return Ok(json!({"name":skill.info()["name"],"origin":origin,"library":book}));
+        }
+    }
     let pos = book
         .entries
         .iter()
@@ -514,7 +777,14 @@ struct AccessRequest {
 }
 
 impl Library {
-    pub fn request_access(&mut self, raw: &Value, answer: &mut Value, decisions: &[&Source]) {
+    pub fn request_access(
+        &mut self,
+        raw: &Value,
+        answer: &mut Value,
+        decisions: &[&Source],
+        choices: Option<&[Value]>,
+        waiting: bool,
+    ) {
         if raw.is_null() {
             return;
         }
@@ -531,14 +801,39 @@ impl Library {
             self.reject("外部能力提议缺少明确的来源或用途，权限未改变");
             return;
         }
-        let prefix = format!("是否另行评估接入「{need}」？");
-        if answer["question"] != "" || decisions.iter().any(|s| s.text.starts_with(&prefix)) {
-            self.reject("已有待处理的问题或相关裁决，未新增权限");
+        let question =
+            format!("是否另行评估接入「{need}」？{purpose}。本次只登记意见，不授予访问权限。");
+        if answer["question"] != "" {
+            self.reject("已有待处理的问题，未新增权限");
             return;
         }
-        answer["question"] = json!(format!(
-            "{prefix}{purpose}。本次只登记意见，不授予访问权限。"
-        ));
+        if let Some(history) = choices {
+            // No inference from free text, even if an older choice matched.
+            // Only suppress a duplicate while waiting, never let it authorize
+            // advance, completion, a new purpose or a different tool.
+            if waiting && !need.contains("」？") && !purpose.contains("」？") {
+                if let Some(previous) = history.iter().find(|d| d["question"] == question) {
+                    let reason = match previous["choice"].as_str() {
+                        Some("keep") => {
+                            Some("已决定维持当前范围，相同申请不再询问。仍在等待材料。")
+                        }
+                        Some("record") => Some("接入需求已登记，等待另行评估。未新增访问权限。"),
+                        _ => None,
+                    };
+                    if let Some(reason) = reason {
+                        self.events.push(json!({"action":"access_reused","reason":reason,"decision":previous["seq"]}));
+                        return;
+                    }
+                }
+            }
+        } else if decisions
+            .iter()
+            .any(|s| s.text.starts_with(&format!("{question}　")))
+        {
+            self.reject("已有相关裁决，未新增权限");
+            return;
+        }
+        answer["question"] = json!(question);
         answer["options"] = json!(["维持当前范围", "登记需求，另行评估"]);
         self.events.push(json!({"action":"requested","reason":format!("申请评估「{need}」，等待人工裁决。当前权限不变。")}));
     }
@@ -648,6 +943,46 @@ mod tests {
         assert!(Sheet::current(&long.text, std::slice::from_ref(&long), &parts).is_none());
     }
     #[test]
+    fn local_learning_requires_a_single_bound_sample_and_a_clear_contrast() {
+        let priority = json!({"gap":"capability","head":9,"method":"verify","need":"筛选未签收记录","lines":[1]});
+        for (rows, want) in [
+            ("A 未签收\nB 未签收 已撤销\nC 已签收", true),
+            ("A 未签收\nB 未签收 已撤销 已退回\nC 已签收", false),
+            ("A 未签收\nB 未签收 已撤销\nC 未签收 已退回", false),
+            ("A 未签收\nB 待确认\nC 已签收", false),
+            ("A 未签收\nB 未签收 已撤销", false),
+        ] {
+            let mut r = report();
+            r["task"]["focus"] = json!("核对未签收");
+            r["task"]["tool"] = json!("source1");
+            r["evidence"] = json!(9);
+            r["material"] = json!(learning::fingerprint(rows));
+            let input = Source {
+                text: rows.into(),
+                ..source()
+            };
+            let parts = HashMap::from([(8, vec![rows.to_string()])]);
+            let mut sheet = Sheet::current(rows, std::slice::from_ref(&input), &parts).unwrap();
+            let book = Library::default();
+            let infer =
+                |s: &Sheet, r: &Value| book.infer(s, std::slice::from_ref(r), &priority).is_some();
+            let snapshot = |head| Snapshot {
+                head,
+                text: rows.into(),
+                label: "test".into(),
+            };
+            sheet.bind_snapshot(&[snapshot(9), snapshot(10)]);
+            assert!(!infer(&sheet, &r));
+            sheet.bind_snapshot(&[snapshot(9)]);
+            assert_eq!(infer(&sheet, &r), want);
+            r["evidence"] = json!(8);
+            assert!(!infer(&sheet, &r));
+            r["evidence"] = json!(9);
+            r["learning"] = json!("duplicate");
+            assert!(!infer(&sheet, &r));
+        }
+    }
+    #[test]
     fn incompatible_scopes_and_stale_trials_are_not_reused() -> Result<()> {
         let book = make(report(), proposal());
         let saved = json!(book);
@@ -655,6 +990,10 @@ mod tests {
         assert!(Library::load(&saved, 1, 2)?.entries.is_empty());
         assert_eq!(Library::load(&saved, 0, 13)?.entries.len(), 1);
         assert!(Library::load(&saved, 0, 14)?.entries.is_empty());
+        let team = json!({"round":12,"library":saved});
+        assert_eq!(current_skills(&team, 0)?.len(), 1);
+        assert!(current_skills(&team, 1)?.is_empty());
+        assert!(current_skills(&json!({"round":13,"library":saved}), 0)?.is_empty());
         let input = source();
         let parts = HashMap::new();
         let sheet = Sheet::current(&input.text, std::slice::from_ref(&input), &parts).unwrap();

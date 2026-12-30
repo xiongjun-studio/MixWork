@@ -1,5 +1,5 @@
 //! A single correction inside a live goal. Never replay a failed command,
-//! replan the team, or resend a cross-provider review. The framework still
+//! change an assigned team, or resend a cross-provider review. The framework still
 //! requires an independent check of the final answer before any commit.
 use super::*;
 
@@ -28,8 +28,159 @@ impl Session<'_> {
         Ok(())
     }
 
-    // Called solely on a successful CLI exit with an unparseable deliver
-    // payload. Leave one call for the mandatory review of the replacement.
+    // No team has been assigned. A failed command or an invalid tool
+    // request never reaches this path.
+    pub(super) fn retry_plan(
+        &mut self,
+        instruction: &str,
+        mut data: Value,
+        raw: &str,
+    ) -> Result<Option<Value>> {
+        let body = raw.trim_start();
+        let body = body
+            .strip_prefix("```json")
+            .or_else(|| body.strip_prefix("```"))
+            .unwrap_or(body)
+            .trim_start();
+        if !self.eligible() || self.calls != 1 || !body.starts_with('{') {
+            return Ok(None);
+        }
+        self.begin(
+            "plan_format",
+            "规划结果格式不完整，已用原始材料重新规划。",
+            1,
+        )?;
+        let rule = format!(
+            r#"{instruction}
+上次没有得到可解析的规划。仅输出一个完整 JSON 对象，换行用 \n 转义。必填 issue、criterion、reason、members 和 answer。含补位在内最多两位成员。简单核对优先直接答复。保留原计划，省略 steps，不申请新来源、不新增裁决。"#
+        );
+        let next = self.invoke_step("plan", "用原始材料重新生成规划", &rule, &mut data)?;
+        let plan = parse_reply(&next)?;
+        ensure!(
+            plan["sourceRequest"].is_null()
+                && plan["steps"].is_null()
+                && plan["planChange"].as_str().unwrap_or_default().is_empty(),
+            "重新规划不能新增来源或调整后续计划"
+        );
+        if !plan["answer"].is_null() {
+            formatting::ordinary_answer(&plan["answer"])?;
+        }
+        Ok(Some(plan))
+    }
+
+    // Never derive acceptance conditions from the proposed answer.
+    pub(super) fn restore_scope(
+        &mut self,
+        plan: &mut Plan,
+        base: &Value,
+        current: &Value,
+    ) -> Result<()> {
+        let issue = plan.issue.trim().is_empty();
+        let criterion = plan.criterion.trim().is_empty();
+        if !self.eligible()
+            || !(issue || criterion)
+            || !plan.source_request.is_null()
+            || plan.steps.is_some()
+            || !plan.plan_change.is_empty()
+        {
+            return Ok(());
+        }
+        let assigned = &base["assignment"];
+        let task = current["task"]
+            .as_str()
+            .or_else(|| assigned["task"].as_str().filter(|s| !s.trim().is_empty()))
+            .or_else(|| base["goal"].as_str())
+            .unwrap_or_default();
+        let standard = current["criterion"]
+            .as_str()
+            .or_else(|| assigned["criterion"].as_str())
+            .unwrap_or_default();
+        if !short(if issue { task } else { &plan.issue }, 400)
+            || !short(if criterion { standard } else { &plan.criterion }, 500)
+        {
+            return Ok(());
+        }
+        if let Some(answer) = &plan.answer {
+            formatting::ordinary_answer(answer)?;
+        }
+        self.begin(
+            "plan_scope",
+            "规划缺少议题或验收标准，已沿用当前任务中对应的原文。",
+            0,
+        )?;
+        if issue {
+            plan.issue = task.to_owned();
+        }
+        if criterion {
+            plan.criterion = standard.to_owned();
+        }
+        Ok(())
+    }
+
+    // Preserve all opinions, dissent, votes and selected lines. Leave room
+    // for the other seats, including any standby, delivery and review.
+    pub(super) fn locate_quote<'a>(
+        &mut self,
+        records: &'a [Source],
+        opinion: &mut Opinion,
+        remaining: usize,
+    ) -> Result<&'a Source> {
+        if let Some(record) = records.iter().find(|r| r.text.contains(&opinion.quote)) {
+            return Ok(record);
+        }
+        let msg = "成员引文无法在获准材料中定位，已停止本轮。";
+        ensure!(
+            self.eligible() && self.calls + 1 + remaining + 2 <= MAX_CALLS,
+            msg
+        );
+        let mut options = serde_json::Map::new();
+        let mut spans = HashMap::new();
+        for (record, line) in records
+            .iter()
+            .flat_map(|record| record.text.lines().map(move |line| (record, line.trim())))
+            .filter(|(_, line)| short(line, 160))
+            .take(64)
+        {
+            let key = format!("Q{}", options.len() + 1);
+            options.insert(key.clone(), json!(line));
+            spans.insert(key, (record, line));
+        }
+        ensure!(!options.is_empty(), msg);
+        self.begin(
+            "member_quote",
+            "成员引文与原文不符，已请该成员从获准材料中重新定位依据。",
+            1,
+        )?;
+        let mut data = json!({"finding":opinion.finding,"quoteOptions":options});
+        const SELECT_QUOTE: &str = r#"只定位引文。仅当 quoteOptions 中有一条原文能直接支持 finding 的关键事实时，返回 {"quoteId":"对应编号"}。不能确认则返回 {"quoteId":null}。禁止拼接、推断、改写意见或添加字段。"#;
+        let raw = self.invoke_step("member", "重新定位成员引文", SELECT_QUOTE, &mut data)?;
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Pick {
+            #[serde(rename = "quoteId")]
+            id: String,
+        }
+        let pick: Pick = serde_json::from_str(&raw).context(msg)?;
+        let &(source, line) = spans.get(&pick.id).context(msg)?;
+        opinion.quote = line.to_owned();
+        Ok(source)
+    }
+
+    // No members were assigned and no answer was returned. Keep the
+    // approved scope and only request the missing five-field answer.
+    pub(super) fn complete_direct(&mut self, data: Value) -> Result<Value> {
+        self.begin(
+            "direct_answer",
+            "规划未附答复，已按本轮议题和原始材料补充答复。",
+            1,
+        )?;
+        let rule = format!("本轮未安排独立成员。按原始材料、议题和验收条件直接给出答复。材料不足时说明缺少的证据。只返回一个答复对象，不新增裁决。{ANSWER}");
+        let value = self.ask("deliver", "补充本轮答复", &rule, data)?;
+        formatting::ordinary_answer(&value)?;
+        validated_answer(&value)
+    }
+
+    // Leave one call for mandatory review of the replacement.
     pub(super) fn can_redeliver(&self) -> bool {
         self.eligible() && self.calls + 2 <= MAX_CALLS
     }
@@ -57,6 +208,7 @@ impl Session<'_> {
         tasks: &[Task],
         answer: &mut Value,
         trial: Option<&ReviewTrial>,
+        pair: Option<&skills::reconcile::Comparison>,
     ) -> Result<Check> {
         let trial = trial.filter(|_| self.eligible() && answer["question"] == "");
         if let Some(plan) = trial {
@@ -89,6 +241,7 @@ impl Session<'_> {
                 "独立复核答复和成员贡献"
             };
             let guidance = match self.repair.as_ref().and_then(|r|r["kind"].as_str()) {
+                Some("row_coverage")=>"重新独立复核，按原文完整标注 rowCheck。逐项清点两份清单全部非空行号，不能遗漏或重复，无法确认时填 null。",
                 Some("review_format")=>"精简复核，只用一句话写明验收依据。useful 只能填本轮 reports 中列出的整数 memberId，无贡献则填空数组。",
                 Some("evidence")=>"本轮仅能澄清证据，不足的外部材料仍须补充。若通过只能选择 wait，不得推定已完成或继续执行。",
                 None if trial.is_some()=>"\n复核提交前自检格式。先按原标准完成所有核对，再用一句话写明最关键的依据。逐个对照 reports 的整数 memberId，未列出的编号不得写入 useful。核实必填项齐全，删除 JSON 外的说明。",
@@ -108,6 +261,16 @@ impl Session<'_> {
             };
             if let Some(spans) = &options {
                 resolve_proof(&mut raw, spans)?;
+            }
+            // Some CLIs echo the citation category as a null placeholder.
+            // It carries no evidence. Never accept a value in its place.
+            if raw.get("citation").is_some_and(Value::is_null) {
+                raw.as_object_mut().unwrap().remove("citation");
+                self.driver.record(
+                    "reply_format",
+                    "忽略复核中空白的引文占位符",
+                    &json!({"stage":"review","step":self.calls}),
+                )?;
             }
             let fix = raw
                 .as_object_mut()
@@ -177,6 +340,18 @@ impl Session<'_> {
                     continue;
                 }
                 Err(err) => return Err(err),
+            }
+            if can_repeat
+                && review.proposal.is_null()
+                && pair
+                    .is_some_and(|p| p.needs_coverage_review(&review.row_check, &data["pairLists"]))
+            {
+                self.begin(
+                    "row_coverage",
+                    "两份清单的行号标注有遗漏或指向空行，已用原始材料重新复核。",
+                    1,
+                )?;
+                continue;
             }
             if review.accept {
                 if self.repair.is_some() {
@@ -334,7 +509,7 @@ mod tests {
     }
     fn review(session: &mut Session<'_>) -> Result<Check> {
         let mut answer = json!({"body":"已收到归档编号。\n原件仍待核实。","question":""});
-        session.assess(json!({"reports":[]}), "", &[], &mut answer, None)
+        session.assess(json!({"reports":[]}), "", &[], &mut answer, None, None)
     }
 
     #[test]
@@ -461,6 +636,76 @@ mod tests {
             assert!(review(&mut s).is_err());
             assert_eq!(s.calls, 3);
         }
+    }
+
+    #[test]
+    fn review_tolerates_only_a_null_citation_placeholder() {
+        for (value, ok) in [
+            ("null", true),
+            ("123", false),
+            ("{}", false),
+            (r#""P1""#, false),
+        ] {
+            let raw = ACCEPT.replace(r#""proofId""#, &format!(r#""citation":{value},"proofId""#));
+            let driver = Reviews {
+                replies: &[&raw],
+                events: RefCell::default(),
+            };
+            let mut s = Session {
+                driver: &driver,
+                ..session(1)
+            };
+            assert_eq!(review(&mut s).is_ok(), ok);
+            assert!(s.repair.is_none());
+            assert_eq!(
+                driver
+                    .events
+                    .borrow()
+                    .iter()
+                    .any(|(k, _)| k == "reply_format"),
+                ok
+            );
+        }
+    }
+
+    #[test]
+    fn missing_scope_prefers_current_step_and_never_fills_from_draft() -> Result<()> {
+        let base = json!({"goal":"跟进交运","assignment":{"task":"下一步","criterion":"核对凭据"}});
+        let current = json!({"task":"核对签收时间","criterion":"必须有原件"});
+        let empty = json!({"reason":"按任务处理","members":[]});
+        for (step, issue, standard) in [
+            (&current, "核对签收时间", "必须有原件"),
+            (&Value::Null, "下一步", "核对凭据"),
+        ] {
+            let mut plan: Plan = decode(empty.clone(), "测试")?;
+            let mut s = session(1);
+            s.restore_scope(&mut plan, &base, step)?;
+            assert_eq!(plan.issue, issue);
+            assert_eq!(plan.criterion, standard);
+            assert_eq!(s.calls, 1);
+            assert_eq!(s.repair.unwrap()["extraCalls"], 0);
+        }
+        for (key, v) in [
+            ("steps", json!([])),
+            ("sourceRequest", json!({})),
+            ("planChange", json!("删除")),
+        ] {
+            let mut raw = empty.clone();
+            raw[key] = v;
+            let mut plan: Plan = decode(raw, "测试")?;
+            let mut s = session(1);
+            s.restore_scope(&mut plan, &base, &current)?;
+            assert!(plan.issue.is_empty() && plan.criterion.is_empty() && s.repair.is_none());
+        }
+        let mut plan: Plan = decode(empty, "测试")?;
+        let mut s = session(1);
+        s.restore_scope(
+            &mut plan,
+            &json!({"goal":"待办","assignment":{"criterion":""}}),
+            &Value::Null,
+        )?;
+        assert!(plan.criterion.is_empty() && s.repair.is_none());
+        Ok(())
     }
 
     #[test]

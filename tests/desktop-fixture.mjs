@@ -17,7 +17,7 @@ function playwright(){
     return require(join(homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'))
   }
 }
-async function launch(dir,fixture,review){
+async function launch(dir,fixture,review,effort){
   const config=join(dir,'providers.json')
   const script=join(dir,'offline.cjs')
   await writeFile(script,fixture||`
@@ -35,6 +35,7 @@ async function launch(dir,fixture,review){
   }
   await writeFile(config,JSON.stringify(providers))
   const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith('MIXWORK_')))
+  if(effort)env.MIXWORK_CLAUDE_EFFORT=effort
   const child=spawn(resolve(process.env.MIXWORK_TEST_BINARY||'src-tauri/target/debug/mixwork'),['--mixwork-service'],
     {env:{...env,MIXWORK_DATA:dir,MIXWORK_DESKTOP_DOWNLOADS:dir,MIXWORK_SEED:'0',MIXWORK_PROVIDERS_FILE:config},stdio:'inherit'})
   return child
@@ -65,19 +66,32 @@ async function connect(dir){
   }
   throw Error('Service did not start')
 }
-export async function desktop(t,fixture,review,locationBridge,{emptyServices=false}={}){
+export async function isolatedService(fixture,review,effort){
   const dir=await mkdtemp(join(tmpdir(),'mw-desktop-'))
-  const child=await launch(dir,fixture,review)
-  const closed=once(child,'close')
-  let browser,client
-  t.after(async()=>{
+  let client,child,closed
+  async function close(){
     client?.sub.destroy()
-    await browser?.close()
-    if(child.exitCode===null)child.kill()
+    if(child?.exitCode===null)child.kill()
     await closed
     await rm(dir,{recursive:true,force:true})
+  }
+  try{
+    child=await launch(dir,fixture,review,effort)
+    closed=once(child,'close')
+    client=await connect(dir)
+    client.sub.resume()
+    return {dir,client,close}
+  }catch(e){
+    await close()
+    throw e
+  }
+}
+export async function desktop(t,fixture,review,locationBridge,{emptyServices=false}={}){
+  const {dir,client,close}=await isolatedService(fixture,review)
+  let browser
+  t.after(async()=>{
+    try{await browser?.close()}finally{await close()}
   })
-  client=await connect(dir)
   browser=await playwright().chromium.launch({channel:'chrome',headless:true})
   const page=await browser.newPage({viewport:{width:1320,height:916},locale:'zh-CN'})
   page.setDefaultTimeout(8000)

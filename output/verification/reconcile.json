@@ -1,0 +1,313 @@
+{
+  "live": [
+    {
+      "n": 1,
+      "state": "active",
+      "calls": 2,
+      "audit": true,
+      "actions": [],
+      "problems": []
+    },
+    {
+      "n": 2,
+      "state": "active",
+      "calls": 6,
+      "audit": true,
+      "actions": [
+        "created"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            1,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "problems": [
+        "excluded"
+      ]
+    },
+    {
+      "n": 3,
+      "state": "active",
+      "calls": 4,
+      "audit": true,
+      "actions": [
+        "withdrawn"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            2,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "problems": [
+        "excluded",
+        "lines"
+      ]
+    },
+    {
+      "n": 4,
+      "state": "active",
+      "calls": 6,
+      "audit": true,
+      "actions": [
+        "rejected"
+      ],
+      "problems": [
+        "excluded",
+        "lines"
+      ]
+    },
+    {
+      "n": 5,
+      "state": "spent",
+      "calls": 4,
+      "audit": true,
+      "actions": [],
+      "problems": [
+        "excluded",
+        "lines"
+      ]
+    }
+  ],
+  "numbered": [
+    {
+      "n": 1,
+      "state": "active",
+      "calls": 2,
+      "audit": true,
+      "actions": [],
+      "problems": []
+    },
+    {
+      "n": 2,
+      "state": "active",
+      "calls": 5,
+      "audit": true,
+      "actions": [
+        "created"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            1,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "problems": [
+        "excluded"
+      ]
+    },
+    {
+      "n": 3,
+      "state": "active",
+      "calls": 4,
+      "audit": true,
+      "actions": [
+        "tested"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            1,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "problems": []
+    },
+    {
+      "n": 4,
+      "state": "active",
+      "calls": 2,
+      "audit": true,
+      "actions": [
+        "activated"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            1,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "problems": []
+    },
+    {
+      "n": 5,
+      "state": "spent",
+      "calls": 4,
+      "audit": true,
+      "actions": [
+        "used"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            1,
+            2
+          ]
+        ],
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ]
+      },
+      "confirmed": {
+        "different": [
+          [
+            2,
+            1
+          ]
+        ],
+        "field": "金额",
+        "key": "订单号",
+        "left": [
+          3
+        ],
+        "right": [
+          3
+        ],
+        "same": [
+          [
+            1,
+            2
+          ]
+        ]
+      },
+      "problems": [
+        "presentation",
+        "excluded"
+      ]
+    }
+  ],
+  "probe": [
+    {
+      "n": 1,
+      "state": "active",
+      "calls": 2,
+      "audit": true,
+      "actions": [],
+      "problems": []
+    },
+    {
+      "n": 2,
+      "state": "active",
+      "calls": 2,
+      "audit": true,
+      "actions": [
+        "created"
+      ],
+      "labels": {
+        "key": "订单号",
+        "field": "金额",
+        "same": [
+          [
+            2,
+            3
+          ]
+        ],
+        "different": [
+          [
+            1,
+            2
+          ]
+        ],
+        "left": [
+          4
+        ],
+        "right": [
+          1
+        ]
+      },
+      "problems": [],
+      "answer": "第一份清单第1行订单号QK52金额为90，第二份清单第2行同一订单号金额为95，金额不一致。订单号QK53仅出现在第一份清单（第4行），第二份清单中没有对应记录。订单号QK530仅出现在第二份清单（第1行），第一份清单中没有对应记录。两份清单中QK53与QK530编号相近但并不相同，已按不同订单分别核对，未合并处理。按目标要求，以上仅报告差异，不判定哪份清单正确，金额不一致与单侧出现的原因均待新材料核实。可凭下一批清单按订单号逐行复核上述三项是否仍存在差异。"
+    }
+  ]
+}

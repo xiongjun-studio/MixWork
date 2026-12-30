@@ -3,15 +3,43 @@
 use super::{ensure, json, Result, Source, Value};
 use anyhow::bail;
 
-pub(super) const TOOLS: [(&str, &str); 3] = [
+pub(crate) const TOOLS: [(&str, &str); 3] = [
     ("input", "本轮及已完成的用户输入"),
     ("decisions", "当前对话中的人工裁决"),
     ("results", "已完成的历史答复节选"),
 ];
 
-pub(super) fn available(sources: &[Source]) -> Vec<&'static str> {
-    TOOLS
+// Ordinals belong to this goal_signal only. Never resolve a live channel
+// here: the owner can edit or withdraw it while the CLI is running.
+const VIEWS: [(&str, &str); 8] = [
+    ("source1", "仅读取本批第 1 个来源"),
+    ("source2", "仅读取本批第 2 个来源"),
+    ("source3", "仅读取本批第 3 个来源"),
+    ("source4", "仅读取本批第 4 个来源"),
+    ("source5", "仅读取本批第 5 个来源"),
+    ("source6", "仅读取本批第 6 个来源"),
+    ("source7", "仅读取本批第 7 个来源"),
+    ("source8", "仅读取本批第 8 个来源"),
+];
+
+pub(super) fn descriptors() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
+    TOOLS.iter().chain(&VIEWS)
+}
+
+pub(super) fn views(snapshots: &[super::Snapshot]) -> Vec<Source> {
+    snapshots
         .iter()
+        .zip(VIEWS)
+        .map(|(s, (id, _))| Source {
+            kind: id.into(),
+            seq: s.head,
+            text: s.text.clone(),
+        })
+        .collect()
+}
+
+pub(super) fn available(sources: &[Source]) -> Vec<&'static str> {
+    descriptors()
         .filter(|(key, _)| sources.iter().any(|s| s.kind == *key))
         .map(|(key, _)| *key)
         .collect()
@@ -36,7 +64,7 @@ impl Peer<'_> {
                 return Ok(Value::Null);
             }
             Some("tools/list") if self.initialized => {
-                json!({"tools":TOOLS.iter().filter(|(k,_)|*k==self.grant)
+                json!({"tools":descriptors().filter(|(k,_)|*k==self.grant)
                 .map(|(k,label)|json!({"name":k,"description":label,"inputSchema":{"type":"object","properties":{},"additionalProperties":false}})).collect::<Vec<_>>()})
             }
             Some("tools/call") if self.initialized => {
@@ -106,4 +134,22 @@ fn grants_are_narrow() {
     }
     assert_eq!(read(&sources, "input").unwrap().len(), 1);
     assert!(read(&sources, "network").is_err());
+}
+
+#[test]
+fn snapshot_grants_are_per_batch() {
+    let snapshots = [11, 22].map(|head| super::Snapshot {
+        head,
+        label: "private".into(),
+        text: format!("sample {head}"),
+    });
+    let batch = views(&snapshots);
+    assert_eq!(available(&batch), ["source1", "source2"]);
+    let second = read(&batch, "source2").unwrap();
+    assert_eq!(second.len(), 1);
+    assert_eq!(second[0].seq, 22);
+    assert_eq!(second[0].text, "sample 22");
+    assert!(read(&views(&snapshots[1..]), "source2").is_err());
+    assert!(read(&batch, "source9").is_err());
+    assert!(read(&batch, "input").is_err());
 }

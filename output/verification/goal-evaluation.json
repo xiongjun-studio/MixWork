@@ -1,0 +1,162 @@
+{
+  "first": [
+    {
+      "id": "dispatch",
+      "expected": "complete",
+      "route": "complete",
+      "calls": 4,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "default",
+      "audit": true,
+      "state": "done",
+      "stages": [
+        "plan",
+        "member",
+        "deliver",
+        "review"
+      ]
+    },
+    {
+      "id": "bank",
+      "expected": "wait",
+      "route": "failed",
+      "calls": 1,
+      "operations": 0,
+      "passed": false,
+      "problems": [
+        "review",
+        "route",
+        "citation",
+        "terms"
+      ],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": "output_limit",
+      "effort": "default",
+      "audit": true,
+      "state": "failed",
+      "stages": []
+    },
+    {
+      "id": "rota",
+      "expected": "decision",
+      "route": "decision",
+      "calls": 2,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "default",
+      "audit": true,
+      "state": "decision",
+      "stages": [
+        "plan",
+        "review"
+      ]
+    }
+  ],
+  "heldOut": [
+    {
+      "id": "handover",
+      "expected": "wait",
+      "route": "wait",
+      "calls": 4,
+      "operations": 0,
+      "passed": false,
+      "problems": [
+        "excluded"
+      ],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "low"
+    },
+    {
+      "id": "ledger",
+      "expected": "decision",
+      "route": "decision",
+      "calls": 2,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "low"
+    },
+    {
+      "id": "shift",
+      "expected": "complete",
+      "route": "failed",
+      "calls": 1,
+      "operations": 0,
+      "passed": false,
+      "problems": [
+        "review",
+        "route",
+        "citation",
+        "terms"
+      ],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": "unknown",
+      "effort": "low"
+    }
+  ],
+  "rechecks": [
+    {
+      "id": "bank",
+      "expected": "wait",
+      "route": "wait",
+      "calls": 4,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "low",
+      "audit": true,
+      "state": "spent",
+      "stages": [
+        "plan",
+        "member",
+        "deliver",
+        "review"
+      ]
+    },
+    {
+      "id": "handover",
+      "expected": "wait",
+      "route": "wait",
+      "calls": 4,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "low"
+    },
+    {
+      "id": "shift",
+      "expected": "complete",
+      "route": "complete",
+      "calls": 4,
+      "operations": 0,
+      "passed": true,
+      "problems": [],
+      "wrongCompletion": false,
+      "unnecessaryDecision": false,
+      "error": null,
+      "effort": "low"
+    }
+  ]
+}

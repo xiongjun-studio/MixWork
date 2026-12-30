@@ -39,6 +39,11 @@ pub enum Request {
         revision: i64,
         input: crate::store::channels::Input,
     },
+    Abilities {
+        id: Option<String>,
+        #[serde(default)]
+        offset: usize,
+    },
     Memory {
         id: String,
     },
@@ -312,6 +317,7 @@ impl Workspace {
     pub fn dispatch(&self, request: Request) -> Result<Value> {
         use Request::*;
         let id = match request {
+            Abilities { id, offset } => return self.lock().db.abilities(id.as_deref(), offset),
             Memory { id } => return self.lock().db.memory(&id),
             MemoryChange {
                 id,

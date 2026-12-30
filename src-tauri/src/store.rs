@@ -13,6 +13,8 @@ use std::{
 };
 use uuid::Uuid;
 
+#[path = "abilities.rs"]
+mod abilities;
 #[path = "artifacts.rs"]
 pub mod artifacts;
 #[path = "channels.rs"]
@@ -424,6 +426,7 @@ fn finish_run(
                         Some("activated") => "新技能通过盲测，已启用",
                         Some("withdrawn") => "技能已撤回，恢复内置方法",
                         Some("requested") => "提交能力申请，等待裁决",
+                        Some("access_reused") => "沿用接入裁决，访问范围不变",
                         Some("rejected") => "技能提议未采纳",
                         Some("used") => "完成协作并使用自建技能",
                         _ => "完成协作并更新技能记录",
@@ -718,8 +721,11 @@ impl Store {
         } else {
             memory::brief(&tx, id)?
         };
+        let skill_origins = abilities::shelf(&tx, id, &events)?;
         tx.commit()?;
-        Ok(json!({"item":current,"runs":runs,"events":events,"goal":goal,"memory":memory}))
+        Ok(
+            json!({"item":current,"runs":runs,"events":events,"goal":goal,"memory":memory,"skillOrigins":skill_origins}),
+        )
     }
 
     pub fn event_data(&mut self, id: &str, seq: i64) -> Result<Value> {
@@ -805,13 +811,14 @@ impl Store {
     ) -> Result<()> {
         self.write(|tx| {
             idle(&item(tx, id)?)?;
-            let (seq, team) = previous_team(tx, id, provider, 0)?.context("没有可停用的技能")?;
+            let (seq, team, decision) = abilities::current(tx, id, provider)?;
             ensure!(seq == revision, "技能已变化，请刷新后再试");
-            let decision = tx.query_row(
-                "SELECT coalesce(max(seq),0) FROM events WHERE item=? AND kind='decision'",
-                [id],
-                |r| r.get(0),
-            )?;
+            ensure!(
+                crate::team::current_skills(&team, decision)?
+                    .iter()
+                    .any(|s| s["origin"] == origin),
+                "技能已失效，请刷新后再试"
+            );
             let mut detail = crate::team::disable_skill(&team["library"], origin, decision)?;
             detail["provider"] = json!(provider);
             append(tx, id, None, "我", "skill_stop", "停用自建技能", &detail)?;
@@ -970,7 +977,65 @@ impl Store {
             }
             _ => (None, None),
         };
+        let access_choices = objective
+            .as_ref()
+            .map(|g| {
+                goals::access_choices(
+                    &self.db,
+                    r,
+                    g["epoch"].as_i64().context("缺少目标授权期")?,
+                    memory_after,
+                )
+            })
+            .transpose()?;
+        // Channel samples cut off earlier prompts and observations. Restore
+        // only the two-list method, never the earlier team or its evidence.
+        let pairing = if snapshots.len() == 2 && !demo {
+            let raw:Option<Option<String>>=self.db.query_row(
+                "SELECT json_extract(detail,'$.library.pairing') FROM events
+                 WHERE item=?1 AND seq>max(?2,coalesce((SELECT max(seq) FROM events WHERE item=?1 AND
+                   (kind IN ('decision','channel_change','channel_error') OR
+                    (kind='goal_control' AND json_extract(detail,'$.renew')=1))),0))
+                 AND ((kind='team_round' AND actor=?3) OR
+                      (kind='skill_stop' AND json_extract(detail,'$.provider')=?3))
+                 ORDER BY seq DESC LIMIT 1",
+                 params![r.item,memory_after,r.provider], |row|row.get(0)).optional()?;
+            raw.flatten()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or(Value::Null)
+        } else {
+            Value::Null
+        };
+        // A target that completed its own two trials owns a local skill.
+        // Pending trials still require an eligible anonymous recommendation.
+        let pair_recipes = if snapshots.len() == 2
+            && !demo
+            && pairing["stopped"] != true
+            && crate::team::PairRecipe::applicable(
+                goal,
+                objective
+                    .as_ref()
+                    .and_then(|g| g["criterion"].as_str())
+                    .unwrap_or_default(),
+            ) {
+            if pairing["borrowed"] == true
+                && pairing["training"].as_array().is_some_and(|v| v.len() == 3)
+            {
+                serde_json::from_value(pairing["recipe"].clone())
+                    .ok()
+                    .into_iter()
+                    .collect()
+            } else {
+                abilities::pair_recipes(&self.db, r, now()?)?
+            }
+        } else {
+            vec![]
+        };
         Ok(Some(crate::team::ContextData {
+            pair_recipes,
+            pairing,
+            goal_round:objective.as_ref().and_then(|g|g["used"].as_u64()).unwrap_or_default(),
+            access_choices,
             review_trial,staffing,
             strategy,channels,
             snapshots,followup,

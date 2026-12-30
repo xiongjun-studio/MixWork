@@ -35,8 +35,18 @@ struct Adjustments {
     rolled_back: usize,
 }
 
+#[derive(Default, Serialize)]
+struct Autonomy {
+    independent: usize,
+    answers: usize,
+    notes: usize,
+    retries: usize,
+    reused: usize,
+}
+
 #[derive(Default)]
 struct Period {
+    autonomy: Autonomy,
     adjustments: Adjustments,
     team_adjustments: Adjustments,
     counts: Counts,
@@ -118,6 +128,14 @@ impl Period {
             );
         }
         let complete = reviewed && state == "done" && outcome == "complete";
+        if reviewed
+            && matches!(state.as_str(), "active" | "spent")
+            && outcome == "wait"
+            && row.get::<_, bool>("reused")?
+        {
+            self.autonomy.reused += 1;
+            self.example("autonomy", &e, "沿用接入裁决");
+        }
         let released = reviewed
             && matches!(state.as_str(), "active" | "spent")
             && outcome == "advance"
@@ -146,7 +164,19 @@ impl Period {
             "需裁决"
         } else if complete {
             self.counts.advanced += 1;
-            self.completed.insert(item.clone());
+            if self.completed.insert(item.clone()) {
+                let helped = row.get::<_, bool>("helped")?;
+                self.autonomy.independent += usize::from(!helped);
+                self.example(
+                    "autonomy",
+                    &e,
+                    if helped {
+                        "人工参与后达成"
+                    } else {
+                        "自主达成"
+                    },
+                );
+            }
             "复核完成目标"
         } else if followed {
             self.counts.advanced += 1;
@@ -176,7 +206,16 @@ impl Period {
 
     fn intervention(&mut self, row: &Row<'_>) -> Result<()> {
         let item: String = row.get("item")?;
-        if self.goals.contains(&item) && self.assisted.insert(item.clone()) {
+        if !self.goals.contains(&item) {
+            return Ok(());
+        }
+        let kind: String = row.get("kind")?;
+        match kind.as_str() {
+            "decision" => self.autonomy.answers += 1,
+            "goal_note" => self.autonomy.notes += 1,
+            _ => self.autonomy.retries += 1,
+        }
+        if self.assisted.insert(item.clone()) {
             let title: String = row.get("title")?;
             let e = Evidence {
                 item: &item,
@@ -184,7 +223,6 @@ impl Period {
                 at: row.get("at")?,
                 seq: row.get("seq")?,
             };
-            let kind: String = row.get("kind")?;
             self.example(
                 "people",
                 &e,
@@ -224,6 +262,12 @@ SELECT r.item,i.title,r.ended,gr.signal,gr.issue,coalesce(o.seq,f.seq) AS seq,
     coalesce(json_extract(o.detail,'$.task'),'') AS task,
     json_extract(o.detail,'$.adaptation.action') AS adjustment,
     coalesce(json_extract(o.detail,'$.adaptation.kind')='team',0) AS team_adjustment,
+    coalesce(json_type(o.detail,'$.reusedDecision')='integer',0) AS reused,
+    CASE WHEN json_extract(o.detail,'$.state')='done' THEN EXISTS(
+        SELECT 1 FROM events h WHERE h.item=r.item AND h.seq<o.seq AND h.actor='我'
+        AND (h.kind IN ('decision','goal_control','channel_change','memory_change','skill_stop')
+            OR (h.kind='goal_note' AND json_type(h.detail,'$.attachments') IS NULL))
+    ) ELSE 0 END AS helped,
     {OBSERVATIONS}
 FROM runs r INDEXED BY ended_runs JOIN goal_runs gr ON gr.run=r.id AND gr.item=r.item JOIN items i ON i.id=r.item
 LEFT JOIN events o ON o.run=r.id AND o.kind='goal_outcome'
@@ -300,7 +344,8 @@ impl Store {
         let examples = std::mem::take(&mut current.examples);
         let adjustments = std::mem::take(&mut current.adjustments);
         let team_adjustments = std::mem::take(&mut current.team_adjustments);
-        let report = json!({"teamAdjustments":team_adjustments,"adjustments":adjustments,"days":days,"asOf":at,"current":current.finish(),"previous":previous.finish(),"examples":examples});
+        let autonomy = json!({"current":current.autonomy,"previous":previous.autonomy});
+        let report = json!({"autonomy":autonomy,"teamAdjustments":team_adjustments,"adjustments":adjustments,"days":days,"asOf":at,"current":current.finish(),"previous":previous.finish(),"examples":examples});
         self.metrics = Some(Cache {
             days,
             since: at,

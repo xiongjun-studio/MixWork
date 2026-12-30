@@ -1,0 +1,14 @@
+[
+  {"domain":"订单","origin":"OR-613 待签收","need":"核对签收回执","other":"OR-6130 已签收\nOR-613 李女士代收","line":2},
+  {"domain":"订单","origin":"OR-614 待核验","need":"核对签收回执","other":"签收回执 OR-614 已存档","line":1},
+  {"domain":"订单","origin":"OR-615 待发货","need":"匹配发货凭证","other":"OR-6150 李先生已取件","line":null},
+  {"domain":"订单","origin":"订单号：OR-616 待复核","need":"查找履约记录","other":"货架号：OR-616 今日盘点","line":null},
+  {"domain":"对账","origin":"TX_215 退款待确认","need":"核对银行流水","other":"TX_215 退回原账户","line":1},
+  {"domain":"对账","origin":"凭证号：TX_216 未入账","need":"查找交易记录","other":"已处理批次\n\n凭证号：TX_216 记账完成","line":3},
+  {"domain":"对账","origin":"TX_217 待对账","need":"检查交易明细","other":"TX_217 入账\nTX_217 冲销","line":null},
+  {"domain":"对账","origin":"流水号：TX_218 退款待核","need":"复核到账时间","other":"客户号：TX_218 已注销","line":null},
+  {"domain":"排班","origin":"N51 等待交班","need":"核实夜班人员","other":"N51 夜班人员已签到","line":1},
+  {"domain":"排班","origin":"D52 值班人未到","need":"检查补位安排","other":"D53 轮休\nD52 小林代班","line":2},
+  {"domain":"排班","origin":"D54 和 D55 需调换","need":"检查排班变化","other":"D55 已换岗","line":null},
+  {"domain":"排班","origin":"工号：D56 未签到","need":"检查人员安排","other":"工位号：D56 已报修","line":null}
+]

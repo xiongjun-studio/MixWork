@@ -1,0 +1,10 @@
+[
+  {"domain":"设备维修","origin":"设备码=HV-928 温度过高","need":"核实检修历史","other":"设备码：HV-928 更换过风扇","line":1},
+  {"domain":"设备维修","origin":"设备码=HV-931 未回传","need":"核实检修历史","other":"设备码=HV-9310 无异常\n检修历史，单据号 = HV-931 已关闭","line":null},
+  {"domain":"图书借阅","origin":"LIB405 请核实归还情况","need":"核对还书记录","other":"LIB404 续借\r\n\r\nLIB405 自助机已接收","line":3},
+  {"domain":"图书借阅","origin":"借阅证号：L904 需要联系","need":"查找联系人","other":"借阅证号：l904 旧资料","line":null},
+  {"domain":"现场服务","origin":"Ticket_ID: X81 等待响应","need":"查找服务日志","other":"ticket_id=X81 服务日志已补齐","line":1},
+  {"domain":"现场服务","origin":"Ticket_ID: X82 未解决","need":"查看处理进度","other":"ticket_id=X82 已接单\nticket_id=X82 作废","line":null},
+  {"domain":"到货验收","origin":"批次：RB_90 抽查","need":"检查抽样信息","other":"剩余库存 6 箱\n批次：RB_90 抽样合格","line":2},
+  {"domain":"到货验收","origin":"批次：RB_91 到货","need":"检查签收文件","other":"批次：RB_91 到货","line":null}
+]

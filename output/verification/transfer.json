@@ -1,0 +1,158 @@
+{
+  "attempts": [
+    [
+      {
+        "phase": "orders",
+        "n": 1,
+        "state": "active",
+        "calls": 2,
+        "audit": true,
+        "error": "",
+        "actions": []
+      },
+      {
+        "phase": "orders",
+        "n": 2,
+        "state": "active",
+        "calls": 4,
+        "audit": true,
+        "error": "",
+        "actions": [
+          "created"
+        ]
+      },
+      {
+        "phase": "orders",
+        "n": 3,
+        "state": "failed",
+        "calls": 1,
+        "audit": true,
+        "error": "无法确定本轮议题或验收标准，已暂停目标"
+      }
+    ],
+    [
+      {
+        "phase": "orders",
+        "n": 1,
+        "state": "failed",
+        "calls": 1,
+        "audit": true,
+        "error": "协作步骤没有返回有效 JSON，已停止本轮。"
+      }
+    ],
+    [
+      {
+        "phase": "orders",
+        "n": 1,
+        "state": "active",
+        "calls": 2,
+        "audit": true,
+        "error": "",
+        "actions": []
+      },
+      {
+        "phase": "orders",
+        "n": 2,
+        "state": "active",
+        "calls": 4,
+        "audit": true,
+        "error": "",
+        "actions": [
+          "created"
+        ],
+        "labels": {
+          "key": "订单号",
+          "field": "金额",
+          "same": [
+            [
+              1,
+              2
+            ]
+          ],
+          "different": [
+            [
+              2,
+              1
+            ]
+          ],
+          "left": [
+            3
+          ],
+          "right": [
+            3
+          ]
+        }
+      },
+      {
+        "phase": "orders",
+        "n": 3,
+        "state": "active",
+        "calls": 2,
+        "audit": true,
+        "error": "",
+        "actions": [
+          "tested"
+        ],
+        "labels": {
+          "key": "订单号",
+          "field": "金额",
+          "same": [
+            [
+              1,
+              2
+            ]
+          ],
+          "different": [
+            [
+              2,
+              1
+            ]
+          ],
+          "left": [
+            3
+          ],
+          "right": [
+            3
+          ]
+        }
+      },
+      {
+        "phase": "orders",
+        "n": 4,
+        "state": "failed",
+        "calls": 2,
+        "audit": true,
+        "error": "成员引文无法在获准材料中定位，已停止本轮。"
+      }
+    ]
+  ],
+  "isolatedReview": {
+    "model": "glm-5.4[1m]",
+    "effort": "low",
+    "fixtureDraft": true,
+    "accept": true,
+    "rowCheck": {
+      "key": "货品编码",
+      "field": "数量",
+      "same": [
+        [
+          1,
+          2
+        ]
+      ],
+      "different": [
+        [
+          2,
+          3
+        ]
+      ],
+      "left": [
+        4
+      ],
+      "right": [
+        1
+      ]
+    },
+    "outcome": "wait"
+  }
+}

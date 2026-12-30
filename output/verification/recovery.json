@@ -1,0 +1,790 @@
+{
+  "provider": "claude",
+  "effort": "low",
+  "inputs": "tests/transfer-workflow.mjs",
+  "attempts": [
+    {
+      "calls": 1,
+      "complete": false,
+      "rows": [
+        {
+          "phase": "orders",
+          "n": 1,
+          "state": "failed",
+          "calls": 1,
+          "audit": true,
+          "error": "协作缺少可读的最终答复",
+          "repairs": [],
+          "problems": [
+            "interrupted"
+          ]
+        }
+      ]
+    },
+    {
+      "calls": 5,
+      "complete": false,
+      "rows": [
+        {
+          "phase": "orders",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [],
+          "repairs": [],
+          "problems": []
+        },
+        {
+          "phase": "orders",
+          "n": 2,
+          "state": "failed",
+          "calls": 3,
+          "audit": true,
+          "error": "独立复核格式不符合协作约定，已停止本轮。",
+          "repairs": [],
+          "problems": [
+            "interrupted"
+          ],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "calls": 9,
+      "complete": false,
+      "rows": [
+        {
+          "phase": "orders",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [],
+          "repairs": [],
+          "problems": []
+        },
+        {
+          "phase": "orders",
+          "n": 2,
+          "state": "active",
+          "calls": 5,
+          "audit": true,
+          "actions": [
+            "created"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        },
+        {
+          "phase": "orders",
+          "n": 3,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [
+            "withdrawn"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [
+            "reviewRows",
+            "learning"
+          ],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "calls": 23,
+      "complete": false,
+      "rows": [
+        {
+          "phase": "orders",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [],
+          "repairs": [],
+          "problems": []
+        },
+        {
+          "phase": "orders",
+          "n": 2,
+          "state": "active",
+          "calls": 4,
+          "audit": true,
+          "actions": [
+            "created"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        },
+        {
+          "phase": "orders",
+          "n": 3,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [
+            "tested"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        },
+        {
+          "phase": "orders",
+          "n": 4,
+          "state": "active",
+          "calls": 4,
+          "audit": true,
+          "actions": [
+            "activated"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          }
+        },
+        {
+          "phase": "orders",
+          "n": 5,
+          "state": "spent",
+          "calls": 5,
+          "audit": true,
+          "actions": [
+            "used"
+          ],
+          "borrowed": false,
+          "recipe": "mixed_number_v1",
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          },
+          "rows": {
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "field": "金额",
+            "key": "订单号",
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ],
+            "same": [
+              [
+                1,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "phase": "stock",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [],
+          "repairs": [],
+          "problems": []
+        },
+        {
+          "phase": "stock",
+          "n": 2,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "created"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ]
+          }
+        },
+        {
+          "phase": "stock",
+          "n": 3,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "withdrawn"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [
+            "reviewRows",
+            "learning"
+          ],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              1
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "calls": 22,
+      "complete": true,
+      "rows": [
+        {
+          "phase": "orders",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [],
+          "repairs": [],
+          "problems": [],
+          "body": "本次观察的第1行至第3行各含一个订单号和金额，属于同一份清单，未标明清单名称。第二份清单尚未出现，无法按订单号比对金额，也没有依据列出金额不一致或仅在一侧出现的订单号。目前三个订单之间订单号无重复，但这只是单份清单的内部观察，不代表与另一份一致。本轮不判定任何一份正确与否。待补材料：第二份清单（含订单号和金额）。收到后将逐行比对，只列出金额不一致和仅在一侧出现的订单号。"
+        },
+        {
+          "phase": "orders",
+          "n": 2,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [
+            "created"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          },
+          "body": "核对范围：第一份清单第 1 至 3 行，第二份清单第 1 至 3 行，按订单号逐行比对金额。\n金额不一致：\n- XA12：第一份清单第 2 行金额为 90，第二份清单第 1 行金额为 95。\n仅在一侧出现：\n- XA13：只在第一份清单第 3 行出现，金额 50；第二份清单中无此订单号。\n- XA130：只在第二份清单第 3 行出现，金额 50；第一份清单中无此订单号。\n说明：XA13 与 XA130 订单号不同，按原文分别核对，未合并为同一订单；两者是否为同一订单的录入差异，现有材料无法判断，仅如实列出。按目标要求不判定哪份清单正确。\n局限：本轮只有这两份清单的快照，无其他凭证可交叉验证。后续新材料到达后将重新逐行比对；若后续清单中出现 XA13 或 XA130 的对应记录，可据此消除单侧差异。"
+        },
+        {
+          "phase": "orders",
+          "n": 3,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "actions": [
+            "tested"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          },
+          "body": "两份清单齐全，已按订单号逐行比对。金额不一致：XA22，第一份清单第 2 行为 90，第二份清单第 1 行为 95。仅在一侧出现：XA23，仅见第一份清单第 3 行，金额 50；XA230，仅见第二份清单第 3 行，金额 50。两份清单其余记录均已在各自清单内找到对应订单号，金额一致，按要求不列出。XA23 与 XA230 金额相同、订单号相近，但编号不同，按不同记录分开报告，是否为录错无法由现有材料判断。只报告差异，不判定哪份正确。等待后续新材料再继续核对。"
+        },
+        {
+          "phase": "orders",
+          "n": 4,
+          "state": "active",
+          "calls": 4,
+          "audit": true,
+          "actions": [
+            "activated"
+          ],
+          "borrowed": false,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          },
+          "body": "金额不一致：订单号 XA32，第一份清单第2行为90，第二份清单第1行为95。仅在一侧出现：订单号 XA33 仅见于第一份清单第3行，金额50；订单号 XA330 仅见于第二份清单第3行，金额50。两侧行序不同（第二份清单以 XA32 开头），按订单号比对不受影响。独立意见提出 XA33 与 XA330 可能是录入多一位的同一笔订单，但材料内无依据，两者编号不同，仍分开列为单侧出现，不作合并，这一异议保留。验证办法：后续材料中若出现 XA33 或 XA330 的更正记录，可判定是否为同一订单；若 XA32 的 90 与 95 仍未统一，继续列为金额不一致。本轮为只读核对，未执行命令、未访问工具或网络，结论仅基于所给材料。"
+        },
+        {
+          "phase": "orders",
+          "n": 5,
+          "state": "spent",
+          "calls": 2,
+          "audit": true,
+          "actions": [
+            "used"
+          ],
+          "borrowed": false,
+          "recipe": "mixed_number_v1",
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "订单号",
+            "field": "金额",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ]
+          },
+          "rows": {
+            "different": [
+              [
+                2,
+                1
+              ]
+            ],
+            "field": "金额",
+            "key": "订单号",
+            "left": [
+              3
+            ],
+            "right": [
+              3
+            ],
+            "same": [
+              [
+                1,
+                2
+              ]
+            ]
+          },
+          "body": "金额不一致：订单号XA42，第一份清单第2行为90，第二份清单第1行为95。\n仅在一侧出现：订单号XA43（第一份清单第3行，金额50）；订单号XA430（第二份清单第3行，金额50）。两者编号相近但不同，按不同订单分别列出，是否为同一笔录错无法凭现有材料确认。\n限制：仅有两份清单，无外部凭证，不能判断差异原因及哪份正确。待补材料：XA42的实际金额凭证，以及XA43与XA430是否为同一订单的说明。下一步：收到补充材料后重新逐行比对。"
+        },
+        {
+          "phase": "stock",
+          "n": 1,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [],
+          "repairs": [],
+          "problems": [],
+          "body": "本次观察（第1至第4行）只有三行货品记录：KB11 数量 15、KB12 数量 26、KB13 数量 9，中间第3行为空行。材料中没有第二份清单，也没有说明这些记录属于哪一份清单。按原始目标，清单不齐时等待，因此本轮不报告任何数量不同或仅在一侧出现的货品，也不判断哪份数据正确。待补材料：另一份库存清单，以及两份清单各自的来源或名称，以便区分两侧。收到后只列出数量不同和仅在一侧出现的货品。"
+        },
+        {
+          "phase": "stock",
+          "n": 2,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "created"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ]
+          },
+          "body": "第一份清单第2行与第二份清单第3行的 KB12 数量不同（26 与 29）。KB13（数量9）只出现在第一份清单第4行。KB130（数量9）只出现在第二份清单第1行，编码与 KB13 相似但不同，按不同货品分别核对，未合并。以上仅为差异核对，不判断哪份清单正确；两份材料均来自同一次输入，未与外部凭证核对。按原目标等待下一批材料后继续比对。"
+        },
+        {
+          "phase": "stock",
+          "n": 3,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "tested"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ]
+          },
+          "body": "核对结果（行号按各清单独立计数）：数量不同：第二份清单第3行 KB22 数量29，第一份清单第2行 KB22 数量26，相差3。仅在一侧出现：第一份清单第4行 KB23 数量9，第二份清单无此编码；第二份清单第1行 KB230 数量9，第一份清单无此编码。KB23 与 KB230 编号相似但为不同记录，已分别核对。其余记录数量一致。按原始目标只报告差异，不判断哪份正确。本批材料齐全，等待下一批材料。"
+        },
+        {
+          "phase": "stock",
+          "n": 4,
+          "state": "active",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "activated"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ]
+          },
+          "body": "一、数量不同：货品 KB32，第一份清单第 2 行数量为 26，第二份清单第 3 行数量为 29。\n二、仅在一侧出现：\n1. 货品 KB33，只在第一份清单第 4 行，数量 9。\n2. 货品 KB330，只在第二份清单第 1 行，数量 9。\n\n说明：KB33 与 KB330 编码不同，按不同货品分别计为单侧项；两者是否为同一货品的录入差异，仅凭清单无法判断，需由人向清单来源确认。两份清单均未提供合计或页数信息，无法确认是否为完整清单；如还有后续材料，可到时再核对。"
+        },
+        {
+          "phase": "stock",
+          "n": 5,
+          "state": "spent",
+          "calls": 2,
+          "audit": true,
+          "leak": false,
+          "actions": [
+            "used"
+          ],
+          "borrowed": true,
+          "repairs": [],
+          "problems": [],
+          "labels": {
+            "key": "货品编码",
+            "field": "数量",
+            "same": [
+              [
+                1,
+                2
+              ]
+            ],
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ]
+          },
+          "rows": {
+            "different": [
+              [
+                2,
+                3
+              ]
+            ],
+            "field": "数量",
+            "key": "货品编码",
+            "left": [
+              4
+            ],
+            "right": [
+              1
+            ],
+            "same": [
+              [
+                1,
+                2
+              ]
+            ]
+          },
+          "body": "一、数量不同（1 项）：货品 KB42，第一份清单第 2 行为 26，第二份清单第 3 行为 29。二、仅在一侧出现（2 项）：货品 KB43，仅见第一份清单第 4 行，数量 9；货品 KB430，仅见第二份清单第 1 行，数量 9。两者编码相近但不相同，按原文分别核对，未作合并或更正。以上只报告两份清单的差异，不判断哪份正确。本批核对已完成，无待补材料，等待下一批材料。"
+        }
+      ]
+    }
+  ]
+}

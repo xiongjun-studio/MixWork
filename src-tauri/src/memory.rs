@@ -674,11 +674,19 @@ fn basis(db: &Connection, id: &str) -> Result<Option<Basis>> {
 fn previous(db: &Connection, id: &str) -> Result<Option<(String, i64)>> {
     Ok(db.query_row("SELECT json_extract(detail,'$.stamp'),json_extract(detail,'$.after') FROM events WHERE item=? AND kind='memory_use' ORDER BY seq DESC LIMIT 1",[id],|r|Ok((r.get(0)?,r.get(1)?))).optional()?)
 }
-pub(super) fn unchanged(db: &Connection, id: &str) -> Result<bool> {
+pub(super) fn current_boundary(db: &Connection, id: &str) -> Result<(Option<i64>, Option<i64>)> {
     let Some(b) = basis(db, id)? else {
-        return Ok(true);
+        return Ok((Some(0), None));
     };
-    Ok(previous(db, id)?.is_some_and(|(s, _)| s == b.stamp))
+    let after = previous(db, id)?
+        .filter(|(s, _)| *s == b.stamp)
+        .map(|(_, after)| after);
+    let next = b.active.iter().filter_map(|r| r.expires).min();
+    Ok((after, next))
+}
+
+pub(super) fn unchanged(db: &Connection, id: &str) -> Result<bool> {
+    Ok(current_boundary(db, id)?.0.is_some())
 }
 
 pub(super) fn bind(tx: &Transaction<'_>, r: &Run) -> Result<()> {

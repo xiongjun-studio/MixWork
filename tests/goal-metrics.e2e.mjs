@@ -70,6 +70,8 @@ test('local metrics distinguish review from human stops and link examples withou
     interrupted:1,repeated:1,calls:16,interruptedCalls:1,repeatedCalls:2,assisted:1,repairs:1,repaired:1})
   assert.ok(!JSON.stringify(data).includes('不应出现在汇总内'))
   assert.equal(data.previous.goals,0)
+  assert.deepEqual(data.autonomy.current,{independent:1,answers:1,notes:0,retries:0,reused:0})
+  assert.equal(data.autonomy.previous.independent,0)
   assert.equal(data.examples.people[0].item,choice)
   assert.equal(data.examples.calls.length,2)
   await page.goto('http://mixwork.test/#watch')
@@ -78,6 +80,22 @@ test('local metrics distinguish review from human stops and link examples withou
   assert.equal(await measure('goals').locator('b').innerText(),'50%')
   assert.equal(await measure('repairs').locator('b').innerText(),'100%')
   assert.equal(await measure('calls').locator('b').innerText(),'3 次')
+  assert.equal(await measure('autonomy').locator('b').innerText(),'16.7%')
+  await measure('autonomy').click()
+  await panel.locator('.autonomy-compare').waitFor()
+  assert.match(await panel.locator('.autonomy-compare').innerText(),/有效推进率\s+50%/)
+  for(const width of [1300,850,390]){
+    await page.setViewportSize({width,height:920})
+    await panel.scrollIntoViewIfNeeded()
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth))
+    if(process.env.MIXWORK_AUTONOMY_SHOT){
+      await page.waitForTimeout(320)
+      await panel.screenshot({path:process.env.MIXWORK_AUTONOMY_SHOT+'/'+width+'.png'})
+    }
+  }
+  await page.setViewportSize({width:1300,height:890})
+  await measure('people').click()
+  assert.match(await panel.locator('#measureDetail').innerText(),/提交裁决 1 次/)
   const periodPicker=await page.locator('#metricDays').elementHandle()
   await page.evaluate(()=>window.emitChange())
   await page.waitForTimeout(200)

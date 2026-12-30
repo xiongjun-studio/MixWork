@@ -10,7 +10,7 @@ capabilities 是本轮能力清单。先检查已授权材料、方法和适用�
 pub(super) const REVIEW: &str = r#"
 根据本机提供的 sourceStatus 核对答复中的渠道状态及 sourceRequest 是否确有需要、现有材料无法满足且对应来源适用。仅在需要等待新材料时返回 "sourceOk":true 和 "outcome":"wait"，其他情况 sourceOk 为 false。不要再发 accessRequest 或要求裁决。建议不会自动授权，也不是已取得的证据。"#;
 
-pub(super) const METHODS: &[(&str, &str)] = &[
+pub(crate) const METHODS: &[(&str, &str)] = &[
     (
         "clarify",
         "区分原话、事实和假设。指出能缩小歧义的一条具体证据。",
@@ -84,8 +84,7 @@ impl Catalog {
         channel: Vec<Channel>,
         reviewer: bool,
     ) -> Self {
-        let tool = tools::TOOLS
-            .iter()
+        let tool = tools::descriptors()
             .filter(|(id, _)| tools.contains(id))
             .map(|(id, label)| Descriptor::new(id, label))
             .collect();

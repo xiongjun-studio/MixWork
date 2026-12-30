@@ -155,6 +155,30 @@ fn journal(tx: &Transaction<'_>, id: &str, kind: &str, title: &str, data: Value)
     append(tx, id, None, actor, kind, title, &data)
 }
 
+// Scope the host's record of explicit access choices to this authorization.
+// A new sample does not change permissions. A new binding or memory context
+// does. Only a host-issued request followed by the actual decision qualifies.
+pub(super) fn access_choices(
+    db: &Connection,
+    r: &Run,
+    epoch: i64,
+    memory_after: i64,
+) -> Result<Vec<Value>> {
+    let after = memory_after.max(channels::config_seq(db, &r.item)?);
+    rows(db,"SELECT d.seq, json_extract(d.detail,'$.question') AS question,
+        CASE json_extract(d.detail,'$.answer')
+            WHEN '维持当前范围' THEN 'keep' WHEN '登记需求，另行评估' THEN 'record' END AS choice
+        FROM goal_runs gr JOIN runs x ON x.id=gr.run AND x.item=gr.item
+        JOIN events t ON t.run=x.id AND t.item=x.item AND t.kind='team_round' AND t.actor=x.provider
+        JOIN events a ON a.run=x.id AND a.item=x.item AND a.kind='result'
+        JOIN events d ON d.seq=(SELECT min(e.seq) FROM events e
+            WHERE e.item=x.item AND e.kind='decision' AND e.seq>a.seq)
+        WHERE gr.item=? AND gr.epoch=? AND x.provider=? AND x.status='done' AND t.seq>?
+            AND json_extract(t.detail,'$.skillEvents[#-1].action')='requested'
+            AND d.actor='我' AND json_extract(a.detail,'$.question')=json_extract(d.detail,'$.question')
+        ORDER BY d.seq DESC LIMIT 10",params![r.item,epoch,r.provider,after])
+}
+
 pub(super) fn view(db: &Connection, id: &str) -> Result<Option<Value>> {
     // Authorization belongs to the original, immutable goal request.
     let mut goal=rows(db, "SELECT g.*, (SELECT json_extract(e.detail,'$.settings.reviewer')
@@ -527,6 +551,11 @@ pub(super) fn finish(
     if g["state"] != "running" {
         return Ok(());
     }
+    let reused = result
+        .and_then(|v| v["team"]["skillEvents"].as_array())
+        .and_then(|events| events.last())
+        .filter(|e| e["action"] == "access_reused")
+        .and_then(|e| e["decision"].as_i64());
     let reviewed = result.map(|v| &v["team"]["check"]);
     let route = reviewed
         .and_then(|v| v["outcome"].as_str())
@@ -595,7 +624,7 @@ pub(super) fn finish(
         "目标调度",
         "goal_outcome",
         msg,
-        &json!({"state":state,"task":task,"next":due,"used":g["used"],"budget":g["budget"],"review":reviewed,"progress":progress,"failure":failure,"adaptation":adaptation}),
+        &json!({"state":state,"task":task,"next":due,"used":g["used"],"budget":g["budget"],"review":reviewed,"progress":progress,"failure":failure,"adaptation":adaptation,"reusedDecision":reused}),
     )?;
     Ok(())
 }

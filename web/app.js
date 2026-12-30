@@ -606,7 +606,7 @@ function sidebar(){
   const navLink=(route,label,ico,active)=>`<a href="#${route}" aria-label="${label}" title="${label}" ${active?'aria-current="page"':''}>${icon(ico,21)}</a>`
   $('#rail').innerHTML=`<a href="#home" title="MixWork · 新对话" class="logo"><img src="/mark.svg" width="32" alt="MixWork"></a>
     <div class="railmenu">${navLink('home','新对话','MessageCircle',view==='home'||view==='item')}${btn('search','搜索对话','Search')}
-      ${desktop?navLink('artifacts','成果库','Layers3',view==='artifacts')+navLink('memory','记忆与依据','BookOpen',view==='memory')+navLink('watch','运行检查','Activity',view==='watch'):''}${navLink('log','操作记录','History',view==='log')}${navLink('archive','归档','Archive',view==='archive')}</div>
+      ${desktop?navLink('artifacts','成果库','Layers3',view==='artifacts')+navLink('abilities','能力库','Shapes',view==='abilities')+navLink('memory','记忆与依据','BookOpen',view==='memory')+navLink('watch','运行检查','Activity',view==='watch'):''}${navLink('log','操作记录','History',view==='log')}${navLink('archive','归档','Archive',view==='archive')}</div>
     ${btn('settings','运行设置','Settings2')}`
   if(!$('#threads')){
     $('#library').innerHTML=`<div class="libtop">
@@ -616,12 +616,14 @@ function sidebar(){
     </div><a href="#home" class="new">${icon('SquarePen',17)}新对话${icon('Plus',16)}</a>
     ${desktop?`<button class="new goal-new" data-act="goal-new">${icon('Orbit',17)}新建长期目标${icon('Plus',16)}</button>
       <a href="#artifacts" class="new shelf-link">${icon('Layers3',17)}成果库${icon('ChevronRight',15)}</a>
+      <a href="#abilities" class="new abilities-link">${icon('Shapes',17)}能力库${icon('ChevronRight',15)}</a>
       <a href="#memory" class="new memory-link">${icon('BookOpen',17)}记忆与依据${icon('ChevronRight',15)}</a>
       <a href="#watch" class="monitor-link new"></a>`:''}<div id="threads"></div><button class="foot" data-act="settings"><span class="live"></span>${icon('ChevronRight',14)}</button>`
   }
   updateMonitor(monitor)
   $('#library .new').classList.toggle('current',view==='home')
   $('.shelf-link')?.classList.toggle('current',view==='artifacts')
+  $('.abilities-link')?.classList.toggle('current',view==='abilities')
   $('.memory-link')?.classList.toggle('current',view==='memory')
   if(desktop){
     const scope=selected||location.hash.match(/^#(?:artifacts|memory)\/([\w-]+)/)?.[1]
@@ -753,7 +755,8 @@ function activeNeed(last=currentGoalRound()){
     if(x.kind==='skill')return !newer.some(e=>e.kind==='skill_stop')
     return x.kind==='source'
   })
-  return {...a,run:last.run,lookup:{...lookup,items}}
+  const trial=lookup.trial&&!newer.some(e=>e.kind==='skill_stop'&&e.detail.origin===lookup.trial.origin)?lookup.trial:null
+  return {...a,run:last.run,lookup:{...lookup,items,trial}}
 }
 function supplyMaterial(run){
   if(reading)leaveReader(false)
@@ -836,7 +839,7 @@ function modelSelect(){
 // Explicitly scoped to one submission. Normal chat keeps its one-call path.
 const collaboration=new Set()
 const teamStates={trial:'试用',retained:'长期跟进',sleeping:'休眠',retired:'退出'}
-const teamTools={input:'原始输入',decisions:'人工裁决',results:'历史答复'}
+const teamTools={input:'原始输入',decisions:'人工裁决',results:'历史答复',...Object.fromEntries(Array.from({length:8},(_,i)=>['source'+(i+1),'本批来源 '+(i+1)]))}
 const teamSkills={clarify:'澄清假设',challenge:'寻找反例',compare:'对照方案',verify:'验证结果'}
 function teamHint(){
   return `<div class="team-options"><span>仅本轮 · 0–3 位成员，最多调用 AI 6 次，可能产生费用。</span>${reviewerPicker(provider,'teamReviewer')}</div><div class="review-scope"></div>`
@@ -882,9 +885,10 @@ function learningSummary(reports){
   if(reused)return ` · 复用 ${reused} 条线索`
   return learned?` · 新增 ${learned} 条经验`:''
 }
-const skillActions={created:'开始试用',tested:'盲测通过',activated:'已启用',used:'已应用',held:'等待新证据',withdrawn:'已撤回',revised:'修订后试用',expired:'已失效',requested:'等待裁决',rejected:'提议未采纳'}
-const skillPart={input:'当前输入',sample:'文件内容',note:'补充材料'}
+const skillActions={access_reused:'沿用原裁决',created:'开始试用',tested:'盲测通过',activated:'已启用',used:'已应用',held:'等待新证据',withdrawn:'已撤回',revised:'修订后试用',expired:'已失效',requested:'等待裁决',rejected:'提议未采纳'}
+const skillPart={pair:'两份清单',input:'当前输入',sample:'文件内容',note:'补充材料'}
 function skillRule(rule){
+  if(rule.field)return `<span>字段</span> <b>${esc(rule.field)}</b> <span>等于</span> <b>${esc(rule.all[0])}</b>`
   return `<span>同时包含</span> ${rule.all.map(term=>`<b>${esc(term)}</b>`).join(' ')} <span>排除</span> ${rule.except.map(term=>`<b>${esc(term)}</b>`).join(' ')}`
 }
 function skillChanges(e){
@@ -897,12 +901,13 @@ function skillChanges(e){
     const live=['activated','used'].includes(s.action)
     const test=s.test
     return `<section class="skill-change ${warning?'warn':''}" data-skill="${esc(s.action)}">
-      <div class="skill-heading">${icon(warning?'CircleAlert':'Sprout',15)}<strong>${esc(s.name||'能力提议')}</strong><span>${skillActions[s.action]}</span>
-      ${s.rule&&!warning?`<small>盲测 ${s.passed} / ${s.required}</small>`:''}</div>
+      <div class="skill-heading">${icon(warning?'CircleAlert':'Sprout',15)}<strong>${esc(s.name||(s.action==='access_reused'?'接入申请':'能力提议'))}</strong><span>${skillActions[s.action]}</span>
+      ${(s.rule||s.part==='pair')&&!warning?`<small>盲测 ${s.passed} / ${s.required}</small>`:''}</div>
       ${s.rule?`<div class="skill-rule">${skillRule(s.rule)}</div>`:''}
       <p>${esc(s.reason)}</p>
+      ${s.decision?`<div class="skill-links">${link(s.decision,'查看原裁决')}</div>`:''}
       ${s.cases?`<p>正例${lines([].concat(s.hit))}，反例${lines([].concat(s.miss))}。通过 ${s.cases.length} 个生成样本${s.replayed?'和 '+s.replayed+' 个旧样本':''}的回放。</p>`:''}
-      ${test?`<p class="skill-test">规则　${lines(test.actual)}　 ·　 独立核对　${lines(test.expected)}</p>`:''}
+      ${test&&!test.unreadable?`<p class="skill-test">规则　${lines(test.actual)}　 ·　 独立核对　${lines(test.expected)}</p>`:''}
       ${s.origin?`<div class="skill-links">${link(s.origin,'第 '+s.created+' 轮原文')}${link(e.seq,'验证记录')}${(live||!warning)?'<button data-act="skill-info">查看技能库</button>':''}</div>`:''}
     </section>`
   }).join('')
@@ -918,23 +923,32 @@ function skillShelf(){
     const actor=e.kind==='team_round'?e.actor:e.detail.provider
     if(seen.has(actor))continue
     seen.add(actor)
-    for(const s of e.detail.library?.entries||[]){
+    const lib=e.detail.library,pair=lib?.pairing
+    const entries=[...(lib?.entries||[])]
+    if(pair&&!pair.stopped)entries.push({...pair,reusable:!!e.detail.reconciliation?.recipe,part:'pair',skill:'compare',
+      name:`按${pair.key}核对${pair.field}`,passed:pair.training.length-1})
+    for(const s of entries){
+      if(detail.skillOrigins&&!detail.skillOrigins.includes(s.origin))continue
       cards.push(`<div class="skill-entry">
         <div class="skill-heading"><strong>${esc(s.name)}</strong><span>${s.passed===2?'已启用':'试用 '+s.passed+' / 2'}</span></div>
-        <small>${esc(selectedName(actor))} · ${skillPart[s.part]} · ${teamSkills[s.skill]}</small>
-        <div class="skill-rule">${skillRule(s.rule)}</div>
+        <small>${pairOrigin(s)}${esc(selectedName(actor))} · ${skillPart[s.part]} · ${teamSkills[s.skill]}</small>
+        <div class="skill-rule">${s.part==='pair'?'只核对完整编号和字段原文，缺项或差异须查证':skillRule(s.rule)}</div>
         <div class="skill-links"><a href="#item/${item.id}/event/${s.origin}">第 ${s.created} 轮原文 ${icon('ArrowUpRight',12)}</a>
-        ${item.archived||busy(item)?'':`<button data-act="skill-stop" data-revision="${e.seq}" data-origin="${s.origin}" data-actor="${esc(actor)}" data-name="${esc(s.name)}">停用</button>`}</div>
+        ${item.archived||busy(item)?'':`<button data-act="skill-stop" data-reusable="${!!s.reusable}" data-revision="${e.seq}" data-origin="${s.origin}" data-actor="${esc(actor)}" data-name="${esc(s.name)}">停用</button>`}</div>
       </div>`)
     }
   }
   if(!cards.length)return ''
-  return `<section class="skill-shelf"><h3>${icon('Layers',16)} 本事项技能库 <small>${cards.length}</small></h3>${cards.join('')}<small>只核对已有材料。两次盲测通过后启用，结果不符时自动撤回。</small></section>`
+  return `<section class="skill-shelf"><h3>${icon('Layers',16)} 本事项技能库 <small>${cards.length}</small><a href="#abilities/${esc(item.id)}">全部能力</a></h3>${cards.join('')}<small>只核对已有材料。两次盲测通过后启用，结果不符时自动撤回。</small></section>`
+}
+function pairOrigin(s){
+  if(s.borrowed)return '借用方法，本目标独立验证 · '
+  return s.reusable?'其他目标可借用方法，不共享清单 · ':''
 }
 function stopSkill(d){
-  const {actor,origin,revision,name}=d,id=selected
+  const {actor,origin,revision,name}=d,id=d.item||selected
   panel.innerHTML=`<div class="ptop"><h2>停用「${esc(name)}」</h2>${btn('close','关闭','X')}</div>
-    <div class="settingsbody"><p>本事项将停止使用这个版本，已有答复和验证记录会保留。其他事项不受影响。</p>
+    <div class="settingsbody"><p>本事项将停止使用这个版本，已有答复和验证记录会保留。${d.reusable==='true'?'此版本将不再推荐给其他目标。其他目标已独立验证的技能仍可使用。':'其他事项不受影响。'}</p>
     <div class="row"><button data-act="close" class="soft">取消</button><button id="stopSkill" class="primary">确认停用</button></div></div>`
   const confirm=$('#stopSkill')
   confirm.onclick=async()=>{
@@ -968,7 +982,7 @@ function goalLookup(lookup,expanded=false){
     const match=expanded&&x.term?`<small>匹配「${esc(x.term)}」</small>`:''
     if(x.kind==='source'){
       return `<li><button type="button" class="lookup-source" data-act="goal-source" data-head="${esc(x.head)}" data-lines="${esc(JSON.stringify(x.lines))}">
-        ${icon('FileText',14)}<span>${x===lookup.cited?"答复提及 · ":""}${esc(x.label)} · 第 ${esc(x.lines.join('、'))} 行</span>${icon('ArrowUpRight',14)}
+        ${icon('FileText',14)}<span>${x.via==='reference'?'同编号 '+esc(x.term)+' · ':x===lookup.cited?'答复提及 · ':''}${esc(x.label)} · 第 ${esc(x.lines.join('、'))} 行</span>${icon('ArrowUpRight',14)}
       </button>${match}${expanded?`<p>${esc(x.quote)}</p>`:''}</li>`
     }
     if(x.kind==='memory'){
@@ -984,8 +998,10 @@ function goalLookup(lookup,expanded=false){
     }
     return ''
   }).join('')
-  const status=lookup.cited?'可回查答复原文，仍需核实':rows?(lookup.reviewed?'相关线索，仍需核实':'本地匹配，仍需核实'):'暂无可展示的线索'
-  return `<section class="goal-lookup"><small>${scope?'已查 '+scope+' · ':''}${status}</small>${rows?`<ul>${rows}</ul>`:''}</section>`
+  const progress={created:'已从正反例提炼，等待两批新材料验证',tested:'首次盲测通过，还需一批新材料',activated:'两次盲测通过，下次核对时可用'}
+  const trial=lookup.trial?`<p class="lookup-trial">${icon('Sprout',14)}<span>「${esc(lookup.trial.name)}」${progress[lookup.trial.action]||progress.created}。${expanded?'':`<a href="#abilities/${esc(selected)}">查看技能</a>`}</span></p>`:''
+  const status=lookup.cited?'可回查答复原文，仍需核实':rows?(lookup.reviewed?'相关线索，仍需核实':'本地匹配，仍需核实'):trial?'正在验证筛选方法':'暂无可展示的线索'
+  return `<section class="goal-lookup"><small>${scope?'已查 '+scope+' · ':''}${status}</small>${rows?`<ul>${rows}</ul>`:''}${trial}</section>`
 }
 function prioritySummary(e){
   const {assessment:a,followup:f}=e.detail
@@ -1017,10 +1033,14 @@ function prioritySummary(e){
 
 function repairSummary({repair,calls}){
   if(!repair)return ''
-  const subject={citation:'引文与行号',evidence:'证据表述',format:'答复格式',review_format:'复核格式'}[repair.kind]
+  const subject={
+    plan_format:'规划格式',plan_scope:'议题与验收标准',direct_answer:'补充答复',
+    member_quote:'成员引文',row_coverage:'清单行号',citation:'引文与行号',
+    evidence:'证据表述',format:'答复格式',review_format:'复核格式'
+  }[repair.kind]
   return `<section class="team-repair"><b>自动修正 · ${esc(subject||'本轮答复')}</b>
     <p>${esc(repair.reason)}</p>
-    <small>本轮共调用 ${esc(calls)} 次，其中自动修正占 ${esc(repair.extraCalls)} 次。</small>
+    <small>本轮共调用 ${esc(calls)} 次，${repair.extraCalls?`其中自动修正占 ${esc(repair.extraCalls)} 次`:'本机修正未额外调用模型'}。</small>
   </section>`
 }
 
@@ -1517,6 +1537,7 @@ function message(e,goalRound,need,suggestion){
   if(e.kind==='goal_note')return `<div class="mine"><div class="bubble"><b>补充材料</b><div class="prose">${esc(d.text)}</div></div></div>`
   const adjustment=d?.adaptation
   const change=adjustment&&['retain','rollback','discard'].includes(adjustment.action)?esc(adjustment.message):''
+  const reuse=d?.reusedDecision?`<a class="reuse-decision" href="#item/${esc(selected)}/event/${d.reusedDecision}">接入范围未变 · 查看原裁决 ${icon('ArrowUpRight',13)}</a>`:''
   const pendingNeed=suggestion||need
   if(e.kind==='goal_outcome'&&pendingNeed&&e.run===pendingNeed.run){
     const capability=!suggestion&&need.gap==='capability'
@@ -1525,7 +1546,7 @@ function message(e,goalRound,need,suggestion){
       ${suggestion?`<p>${esc(suggestion.purpose)}</p>`:''}
       ${d.progress?`<p>${esc(d.progress.reason)}</p>`:''}
       ${change?`<p>${change}</p>`:''}
-      ${goalLookup(need?.lookup)}
+      ${reuse}${goalLookup(need?.lookup)}
       <footer>${need?`<button data-act="goal-source" data-head="${esc(need.head)}" data-lines="${esc(JSON.stringify(need.lines))}">查看依据 ${icon('ChevronRight',14)}</button>`:''}
         ${capability?'<button data-act="goal-sources">管理渠道</button>':''}
         <button data-act="goal-supply" data-run="${esc(e.run)}">${suggestion?'直接补充材料':'补充材料'} ${icon('ArrowUpRight',14)}</button>
@@ -1536,7 +1557,7 @@ function message(e,goalRound,need,suggestion){
     const past={active:'本轮分析完成',decision:'本轮提出了需要你决定的问题',failed:'本轮分析中断',paused:'本轮分析已取消'}
     const label=d.progress?.reason||past[d.state]||e.title
     const mark=d.progress?.action==='wait'?'CircleStop':d.state==='failed'?'CircleAlert':d.state==='decision'?'Scale':d.state==='paused'?'CircleStop':'CircleCheck'
-    return `<div class="goal-result ${esc(d.state)}">${icon(mark,15)}<span>${esc(label)}${d.task?' · '+esc(d.task):''}${change?'<br>'+change:''}</span></div>`
+    return `<div class="goal-result ${esc(d.state)}">${icon(mark,15)}<span>${esc(label)}${d.task?' · '+esc(d.task):''}${change?'<br>'+change:''}${reuse?'<br>'+reuse:''}</span></div>`
   }
   if(e.kind==='skill_stop')return `<div class="goal-result">${icon('CircleStop',16)}<span>已停用自建技能「${esc(d.name)}」</span></div>`
   if(e.kind==='team_round')return teamSummary(e,goalRound)
@@ -1549,8 +1570,30 @@ function message(e,goalRound,need,suggestion){
   if(e.kind==='cancelled')return `<div class="notice ${e.kind}">${icon('CircleAlert',16)}<span>${esc(d)}</span></div>`
   return ''
 }
+function reconciliationCard(check,run){
+  if(!check)return ''
+  const {sources,rows:{key,field,same,different,left,right}}=check
+  const original=(side,line)=>{
+    if(!line)return '<span class="pair-absent">未找到同编号</span>'
+    const source=sources[side]
+    return `<button type="button" data-act="goal-source" data-head="${esc(source.head)}" data-lines="[${esc(line)}]" aria-label="查看${esc(source.label)}第${esc(line)}行">第 ${esc(line)} 行 ${icon('ArrowUpRight',12)}</button>`
+  }
+  const row=(label,a,b)=>`<div class="pair-row"><span>${label}</span>${original(0,a)}${original(1,b)}</div>`
+  const missing=left.length+right.length
+  return `<details class="pair-check" id="pair-${esc(run)}" data-run="${esc(run)}">
+    <summary>${icon('Layers',16)}<span><b>按${esc(key)}核对${esc(field)}</b>
+      <small>${different.length} 项不同 · ${missing} 项仅一侧有 · ${same.length} 项相同</small></span>${icon('ChevronDown',15)}</summary>
+    <div class="pair-table">
+      <div class="pair-row pair-label"><span>核对结果</span>${sources.map(x=>`<span>${esc(x.label)}</span>`).join('')}</div>
+      ${different.map(([a,b])=>row('不同',a,b)).join('')}
+      ${left.map(a=>row('仅左侧',a,null)).join('')}${right.map(b=>row('仅右侧',null,b)).join('')}
+      ${same.map(([a,b])=>row('相同',a,b)).join('')}
+    </div><p>点行号查看本轮原文。差异只反映两份清单的记录，仍需查证。</p>
+  </details>`
+}
 function transcript(events){
   let lastDay=''
+  const checks=new Map(events.filter(e=>e.kind==='team_round'&&e.detail.reconciliation).map(e=>[e.run,e.detail.reconciliation]))
   const goalRounds=new Map(),last=currentGoalRound(),need=activeNeed(last),suggestion=activeRequest(last)
   return events.map(e=>{
     if(e.kind==='goal_signal')goalRounds.set(e.run,e.detail.used)
@@ -1558,7 +1601,7 @@ function transcript(events){
     if(!html)return ''
     const separator=lastDay!==day(e.at)?`<div class="date">${shortDate(e.at)}</div>`:''
     lastDay=day(e.at)
-    return separator+html
+    return separator+html+(e.kind==='result'?reconciliationCard(checks.get(e.run),e.run):'')
   }).join('')
 }
 function decision(i){
@@ -1605,7 +1648,7 @@ function thread(){
   const stick=first||scroller.scrollHeight-scroller.scrollTop-scroller.clientHeight<95
   const opened=list.querySelector('.source')?.open
   const openChoice=list.querySelector('.choices')
-  const openedTeams=[...list.querySelectorAll('.team-card[open],.goal-signal[open],.notice.failed details[open]')].map(el=>el.id)
+  const openedTeams=[...list.querySelectorAll('.team-card[open],.pair-check[open],.goal-signal[open],.notice.failed details[open]')].map(el=>el.id)
   const last=events.at(-1)?.run
   const step=busy(i)&&last&&events.findLast(e=>e.run===last&&['team_step','team_plan','team_owner','team_start'].includes(e.kind))
   const working=busy(i)?`<div class="working">${icon('LoaderCircle',17)}${esc(selectedName(step?.kind==="team_step"?step.actor:runs.at(-1)?.provider))} · ${step?esc(step.title):status[i.state]}<button class="soft" data-act="cancel">取消分析</button></div>`:''
@@ -1665,7 +1708,8 @@ async function loadThread(id,version,seq){
   if(version!==navVersion||selected!==id)return
   if(detail?.events.at(-1)?.seq>data.events.at(-1)?.seq)return
   scheduleMemory(data.memory?.next,()=>loadThread(id,version).catch(()=>tip('记忆状态刷新失败')))
-  if(detail&&detail.events.at(-1)?.seq===data.events.at(-1)?.seq&&!seq&&JSON.stringify(detail.memory)===JSON.stringify(data.memory))return
+  if(detail&&detail.events.at(-1)?.seq===data.events.at(-1)?.seq&&!seq&&
+      JSON.stringify(detail.memory)===JSON.stringify(data.memory)&&JSON.stringify(detail.skillOrigins)===JSON.stringify(data.skillOrigins))return
   const plan=panel.open&&$('#goalPlan')
   if(plan&&data.goal){
     const open=new Map([...plan.querySelectorAll('details')].map(d=>[d.dataset.planSeq,d.open]))
@@ -1804,6 +1848,8 @@ function formatAudit(data){
 }
 let metricDays=30,metricOpen='',metricReport=null,metricOrigin=null
 const goalMeasures=[
+  {key:'autonomy',name:'自主达成率',values:(c,a)=>[a?.independent||0,c.goals],unit:'个目标',
+    note:()=> '统计本期有分析记录的目标。只有复核确认完成，且从创建到完成未发生人工裁决、补充、重试、暂停或调整配置等操作，才计作自主达成。初始附件和渠道投递不计入人工操作。'},
   {key:'goals',name:'目标达成率',values:c=>[c.completed,c.goals],unit:'个目标',
     note:c=>`${c.goals} 个有分析记录的目标中，${c.completed} 个经复核确认完成。手动结束不算达成，仍在跟进的目标也不代表失败。`},
   {key:'progress',name:'有效推进率',values:c=>[c.advanced,c.rounds],unit:'轮',
@@ -1815,22 +1861,41 @@ const goalMeasures=[
   {key:'calls',name:'需关注的调用',values:c=>[c.interruptedCalls+c.repeatedCalls,c.calls],unit:'次尝试',
     note:c=>`中断轮次占 ${c.interruptedCalls} 次，重复核对占 ${c.repeatedCalls} 次。部分命令可能未启动，重复核对也可能有用。实际费用请查看服务账单。`}
 ]
-function measureValue(measure,counts){
-  const [part,total]=measure.values(counts)
+function measureValue(measure,counts,autonomy){
+  const [part,total]=measure.values(counts,autonomy)
   const count=`${part} / ${total} ${measure.unit}`
   if(!total)return ['—','暂无样本']
   if(measure.key==='calls')return [part+' 次','共 '+total+' 次尝试']
   return [(100*part/total).toLocaleString('zh-CN',{maximumFractionDigits:1})+'%',count]
 }
+function autonomyDetails(report){
+  if(!report.autonomy)return ''
+  const {current,previous}=report
+  const {current:now,previous:before}=report.autonomy
+  const ratio=(n,d)=>d?`${(100*n/d).toLocaleString('zh-CN',{maximumFractionDigits:1})}%`:'—'
+  const rows=[
+    ['请求裁决',c=>`${c.decisions} 次`],
+    ['需裁决轮次占比',c=>ratio(c.decisions,c.rounds)],
+    ['有效推进率',c=>ratio(c.advanced,c.rounds)],
+    ['分析中断率',c=>ratio(c.interrupted,c.rounds)],
+    ['沿用接入裁决',(_,a)=>`${a.reused} 次`]
+  ]
+  return `<table class="autonomy-compare" aria-label="自主性与交付表现"><thead><tr><th>分析表现</th><th>近 ${report.days} 天</th><th>此前 ${report.days} 天</th></tr></thead>
+    <tbody>${rows.map(([name,value])=>`<tr><th>${name}</th><td>${current.rounds?value(current,now):'—'}</td><td>${previous.rounds?value(previous,before):'—'}</td></tr>`).join('')}</tbody></table>
+    <p>本期共 ${current.rounds} 轮，上期 ${previous.rounds} 轮。任务难度和数量可能变化，复核通过也不能证明外部业务已经完成。</p>`
+}
 function metricDetails(measure,report){
   const {previous,examples,days,current}=report
-  const [rate,detail]=measureValue(measure,previous)
+  const [rate,detail]=measureValue(measure,previous,report.autonomy?.previous)
+  const actions=measure.key==='people'&&report.autonomy?.current
   const rows=examples[measure.key]||[]
   const a=measure.key==='repairs'&&report.adjustments
   const team=measure.key==='progress'&&report.teamAdjustments
   return `<div class="measure-detail" id="measureDetail">
     <strong>此前 ${days} 天　${rate==='—'?detail:rate+'（'+detail+'）'}</strong>
     <p>${esc(measure.note(current))}</p>
+    ${measure.key==='autonomy'?autonomyDetails(report):''}
+    ${actions?`<p>本期提交裁决 ${actions.answers} 次，补充材料 ${actions.notes} 次，确认重试 ${actions.retries} 次。一个目标可以发生多次操作。</p>`:''}
     ${team&&(team.trials||team.rolled_back)?`<p>本期试用协作调整 ${team.trials} 轮，保留 ${team.retained} 次，停止试用 ${team.discarded} 次，撤回 ${team.rolled_back} 次。调整通过不等于目标已经推进。</p>`:''}
     ${a&&(a.trials||a.rolled_back)?`<p>为减少格式错误，本期试用精简复核提示 ${a.trials} 轮，保留 ${a.retained} 次，停止试用 ${a.discarded} 次，恢复原提示 ${a.rolled_back} 次。与纠错成功率分开统计。</p>`:''}
     ${rows.length?`<div class="measure-examples"><small>本期最近 ${rows.length} 条记录</small>${rows.map(row=>`<a href="#item/${esc(row.item)}/event/${row.seq}">
@@ -1846,8 +1911,8 @@ function goalMetrics(report){
   if(!c)return heading+'<p class="muted">暂时无法读取目标记录。<button data-act="watchmetrics" class="soft">重新读取</button></p>'
   if(!c.rounds&&!report.previous.rounds)return heading+'<p class="muted">这段时间还没有已结束的分析轮次。长期目标运行后会自动统计，无需开启值守。</p>'
   return heading+`<p class="muted">${c.goals} 个目标 · ${c.rounds} 轮分析 · ${c.calls} 次调用尝试<span>不含已取消和执行中的轮次</span></p>
-    <div class="measure-list">${goalMeasures.map(m=>{
-      const [value,count]=measureValue(m,c)
+    <div class="measure-list">${goalMeasures.filter(m=>m.key!=='autonomy'||report.autonomy).map(m=>{
+      const [value,count]=measureValue(m,c,report.autonomy?.current)
       return `<button type="button" data-act="watchmetric" data-key="${m.key}" aria-expanded="${selected===m}">
         <span>${m.name}</span><b>${value}</b><small>${count}</small>
       </button>`
@@ -1864,7 +1929,7 @@ async function watchPage(seq){
   if(view!=='watch'||version!==watchRequest)return
   // A completed check and its delayed desktop notification can arrive while
   // a user is selecting a period. Keep the controls mounted for identical data.
-  const snapshot=JSON.stringify([data,seq,extra,metricDays,report?.current,report?.previous,report?.adjustments,report?.teamAdjustments,report?.examples])
+  const snapshot=JSON.stringify([data,seq,extra,metricDays,report?.current,report?.previous,report?.adjustments,report?.teamAdjustments,report?.autonomy,report?.examples])
   if(snapshot===watchSnapshot)return
   watchSnapshot=snapshot
   metricReport=report
@@ -2303,6 +2368,121 @@ async function artifactShelf(requested,nav){
   await refreshShelf()
 }
 
+let refreshAbilities,abilityFilter
+const abilityTypes={all:'全部',agent:'成员',skill:'技能',tool:'工具'}
+function abilityRow(type,title,status,description,link='',quiet=false){
+  const symbol={agent:'Bot',skill:'Sprout',tool:'Cable'}[type]
+  return `<div class="ability-row ${type}">
+    <span class="ability-symbol" title="${abilityTypes[type]}">${icon(symbol,17)}</span>
+    <div><div class="ability-name"><strong>${esc(title)}</strong><small class="${quiet?'quiet':''}">${esc(status)}</small></div>
+      <p>${esc(description)}</p></div>${link}</div>`
+}
+function abilityScope(scope,filter){
+  const {id,title,goalState,archived,teams,sources}=scope
+  const show=kind=>filter==='all'||filter===kind
+  const href=`#item/${esc(id)}`
+  const record=(seq,label='查看记录')=>`<a href="${href}/event/${seq}">${label} ${icon('ArrowUpRight',13)}</a>`
+  const content=teams.map(t=>{
+    const rows=[]
+    const service=models.some(p=>p.id===t.actor&&structuredModel(p))?'':' · 服务当前不可用'
+    if(show('agent')){
+      for(const m of t.roster){
+        const source=m.tool?.startsWith('source')&&sources.find(c=>c.head===m.evidence)?.label
+        rows.push(abilityRow('agent',m.key,teamStates[m.status],
+          [m.focus,teamSkills[m.skill],source||teamTools[m.tool],m.adjustment,m.reason].filter(Boolean).join(' · '),
+          '',['sleeping','retired'].includes(m.status)))
+      }
+      if(t.reserve)rows.push(abilityRow('agent',t.reserve,'候补','本轮无需补位，未调用','',true))
+    }
+    if(show('skill')){
+      for(const s of t.skills){
+        const stop=archived||busy(scope)?'':`<button data-act="skill-stop" data-reusable="${!!s.reusable}" data-item="${esc(id)}" data-actor="${esc(t.actor)}" data-revision="${t.revision}" data-origin="${s.origin}" data-name="${esc(s.name)}">停用</button>`
+        rows.push(abilityRow('skill',s.name,s.passed===s.required?'已启用':`试用 ${s.passed} / ${s.required}`,
+          s.part==='pair'?pairOrigin(s)+s.focus:[s.fieldMatch?'按字段精确核对':'',s.focus,skillPart[s.part],teamSkills[s.skill]].filter(Boolean).join(' · '),
+          `<div class="ability-actions">${record(s.origin,'学习依据')}${stop}</div>`))
+      }
+    }
+    if(show('tool')&&t.references)rows.push(`<div class="ability-change">${icon('Cable',15)}<span>已跨来源对照编号，复核保留 ${t.references} 条线索。实际结果仍需核实。</span></div>`)
+    const change=show('skill')&&t.change
+    const latest=change&&[change.name,change.action==='stopped'?'已手动停用':skillActions[change.action],change.reason].filter(Boolean).join(' · ')
+    if(!rows.length&&!latest&&filter!=='all')return ''
+    return `<div class="ability-team"><div class="ability-meta"><span>${esc(selectedName(t.actor))} · 第 ${t.round} 轮${service}</span>${record(t.seq,'协作记录')}</div>
+      ${rows.join('')}${latest?`<div class="ability-change">${icon('History',14)}<span>${esc(latest)}</span>${t.revision!==t.seq?record(t.revision,'停用记录'):''}</div>`:!rows.length?'<p>本轮直接完成，无需保留成员或技能。</p>':''}</div>`
+  }).join('')
+  const tools=show('tool')?sources.map(c=>{
+    const ready=c.enabled&&c.health==='ok'&&c.head
+    const active=['active','running'].includes(goalState)&&!archived
+    const label=!c.enabled?'已暂停':c.health==='error'?'读取异常':!ready?'等待材料':!active?'暂不分配':'按需可用'
+    const users=ready?teams.flatMap(t=>t.roster.filter(m=>m.evidence===c.head&&m.tool?.startsWith('source')).map(m=>m.key)):[]
+    const kind={inbox:'接收箱',file:'本机文件',workspace:'本机统计'}[c.kind]
+    return abilityRow('tool',c.label,label,[kind,'仅读取本来源快照',users.length&&'上次使用成员 '+users.join('、')].filter(Boolean).join(' · '),
+      ready?record(c.head,'来源记录'):'',!ready||!active)
+  }).join(''):''
+  const previous=scope.previous&&filter!=='tool'?`<p>依据或来源已变化，下次协作会重新安排。${record(scope.previous,'上次协作')}</p>`:''
+  if(!content&&!tools&&!previous&&filter!=='all')return ''
+  return `<article class="ability-card"><header><a href="${href}">${icon(goalState?'Orbit':'MessageCircle',16)}<strong>${esc(title)}</strong>${icon('ChevronRight',15)}</a>
+    <small>${archived?'已归档':goalStatus[goalState]||'对话'}</small></header>
+    ${content}${previous}${!content&&!tools&&!previous?'<p>还没有协作记录，系统会按任务需要安排成员。</p>':''}
+    ${goalState&&show('tool')?`<div class="ability-meta">只读工具${archived||goalState==='done'?'':`<a href="${href}/channels">管理来源 ${icon('ChevronRight',14)}</a>`}</div>${tools||'<p>接入来源后自动配好，无需单独配置工具。</p>'}`:''}</article>`
+}
+async function abilitiesPage(id,nav){
+  document.title='能力库 · MixWork'
+  page.innerHTML=top('能力库')+`<div class="scroll"><section id="abilities">
+    <div class="shelf-head">${icon('Shapes',20)}<select id="abilityItem" aria-label="选择能力范围"></select></div>
+    <nav aria-label="能力类型">${Object.entries(abilityTypes).map(([k,v])=>`<button data-ability="${k}">${v}</button>`).join('')}</nav>
+    <p id="abilityHint"></p><div id="abilityList"><p class="loading">正在读取能力…</p></div></section></div>`
+  const root=$('#abilities'),list=$('#abilityList'),picker=$('#abilityItem')
+  let state,filter=abilityFilter||'all',offset=0,serial=0
+  const draw=()=>{
+    root.querySelectorAll('[data-ability]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ability===filter)))
+    $('#abilityHint').textContent={
+      all:'按事项自动管理。系统按需组建团队、验证技能，并为已授权的来源配好只读工具。',
+      agent:'成员（Agent）按任务加入。多次提供有效证据的成员会继续跟进，任务结束后自动退出。',
+      skill:'系统会学习如何筛选记录、核对两份清单。借来的方法也要在本目标验证两次，结果不符会自动撤回。',
+      tool:'工具（MCP）只读取已授权的材料。来源更新时自动跟随，暂停后不再分配。'
+    }[filter]
+    if(!state)return
+    const content=state.scopes.map(s=>abilityScope(s,filter)).join('')
+    const builtin=[...state.methods.map(([key,text])=>['skill',teamSkills[key],text]),...state.tools.map(([key,text])=>['tool',teamTools[key],text])]
+      .filter(([type])=>filter==='all'||filter===type)
+    const open=root.querySelector('details')?.open
+    const noData=filter==='all'&&!offset&&!id?'在对话中开启自主协作，或新建长期目标。系统会按需要安排，无需先配置。':'当前范围内暂无相关记录。'
+    list.innerHTML=(content||`<div class="ability-card"><p>${noData}</p></div>`)+
+      (offset||state.more?`<footer>${offset?'<button data-page="-1">上一页</button>':''}第 ${1+offset/state.pageSize} 页${state.more?'<button data-page="1">下一页</button>':''}</footer>`:'')+
+      (builtin.length?`<details class="ability-card" ${open?'open':''}><summary>内置能力 · ${builtin.length} 项</summary>${builtin.map(([type,name,text])=>abilityRow(type,name,'按需使用',text,'',true)).join('')}</details>`:'')
+  }
+  picker.onchange=()=>{location.hash=picker.value?'abilities/'+picker.value:'abilities'}
+  root.onclick=e=>{
+    const button=e.target.closest('button')
+    if(button?.dataset.ability){abilityFilter=filter=button.dataset.ability;draw()}
+    if(button?.dataset.page)refreshAbilities(offset+state.pageSize*Number(button.dataset.page))
+    if(button?.hasAttribute('data-retry'))refreshAbilities()
+  }
+  refreshAbilities=async(next=offset)=>{
+    const requestId=++serial
+    try{
+      const result=await request('abilities',{id,offset:next})
+      if(nav!==navVersion||requestId!==serial)return
+      if(!result.scopes.length&&next>0)return refreshAbilities(0)
+      const scopes=items.filter(i=>i.channel!=='skill_demo')
+      // A direct link can load before the sidebar catches up with a new goal.
+      if(id&&!scopes.some(i=>i.id===id))scopes.push(...result.scopes.filter(i=>i.id===id))
+      const choices='<option value="">全部未归档事项</option>'+scopes.map(i=>`<option value="${esc(i.id)}">${i.archived?'已归档 · ':''}${esc(i.title)}</option>`).join('')
+      if(picker.innerHTML!==choices)picker.innerHTML=choices
+      picker.value=id||''
+      if(next!==offset)root.parentElement.scrollTop=0
+      state=result;offset=next;draw()
+      scheduleMemory(Math.min(...state.scopes.map(s=>s.next).filter(Number.isFinite)),()=>refreshAbilities())
+    }catch(err){
+      if(nav!==navVersion||requestId!==serial)return
+      state=null
+      list.innerHTML=`<p role="alert">${esc(err.message)} <button data-retry>重试</button></p>`
+    }
+  }
+  draw()
+  await refreshAbilities()
+}
+
 let refreshMemory,memoryTimer
 const memoryStatus={active:'有效',stale:'待核验',conflict:'有冲突',stopped:'已停用',replaced:'已取代'}
 const memoryMethod={manual:'本人提供',input:'原始输入',decision:'人工裁决',goal_signal:'目标观察'}
@@ -2606,23 +2786,27 @@ function renderHistory(){
 async function navigate(){
   reading=null
   const version=++navVersion
-  const route=location.hash.slice(1),match=route.match(/^item\/([\w-]+)(?:\/event\/(\d+))?$/)
+  const route=location.hash.slice(1),match=route.match(/^item\/([\w-]+)(?:\/event\/(\d+)|(\/channels))?$/)
   const watchMatch=desktop&&route.match(/^watch(?:\/event\/(\d+))?$/)
   const shelfMatch=desktop&&route.match(/^artifacts(?:\/([\w-]+))?$/)
+  const abilitiesMatch=desktop&&route.match(/^abilities(?:\/([\w-]+))?$/)
   const memoryMatch=desktop&&route.match(/^memory(?:\/([\w-]+)(\/sources)?)?$/)
   const backToMetrics=watchMatch&&!watchMatch[1]&&metricOrigin
   metricOpen=backToMetrics?.key||''
   metricReport=null
   if(metricOrigin?.hash!==location.hash)metricOrigin=null
-  watchSnapshot=null;highlight=null;watchLimit=30;refreshShelf=null;refreshMemory=null
+  watchSnapshot=null;highlight=null;watchLimit=30;refreshShelf=null;refreshMemory=null;refreshAbilities=null
   clearTimeout(memoryTimer)
-  view=memoryMatch?'memory':shelfMatch?'artifacts':watchMatch?'watch':match?'item':['log','archive'].includes(route)?route:'home'
+  if(!abilitiesMatch)abilityFilter=null
+  view=abilitiesMatch?'abilities':memoryMatch?'memory':shelfMatch?'artifacts':watchMatch?'watch':match?'item':['log','archive'].includes(route)?route:'home'
   selected=match?.[1]||null
   detail=null;tab='trace';archiveFilter='';historySearch=view==='log'?logQuery||'':'';logQuery=null
   if(panel.open)panel.close()
   page.replaceChildren();aside.replaceChildren()
   sidebar();dismiss()
-  if(memoryMatch){
+  if(abilitiesMatch){
+    await abilitiesPage(abilitiesMatch[1],version)
+  }else if(memoryMatch){
     await memoryPage(memoryMatch[1],version,memoryMatch[2])
   }else if(shelfMatch){
     await artifactShelf(shelfMatch[1],version)
@@ -2636,7 +2820,13 @@ async function navigate(){
     }
   }else if(selected){
     page.innerHTML=top('对话')+'<p class="loading">正在打开…</p>'
-    try{await loadThread(selected,version,match[2])}
+    try{
+      await loadThread(selected,version,match[2])
+      if(desktop&&match[3]&&version===navVersion&&detail?.goal){
+        history.replaceState(null,'','#item/'+selected)
+        await goalChannels()
+      }
+    }
     catch(e){
       if(version!==navVersion)return
       page.innerHTML=top('对话')+empty(esc(e.message),'<a href="#home">回到新对话</a>')
@@ -2682,6 +2872,7 @@ async function refresh(force=false){
     }else if(view==='watch')await watchPage(highlight)
     else if(view==='artifacts')await refreshShelf?.()
     else if(view==='memory')await refreshMemory?.()
+    else if(view==='abilities')await refreshAbilities?.()
     else renderHistory()
   }catch{
     if(id===refreshId&&online){online=false;connection()}
